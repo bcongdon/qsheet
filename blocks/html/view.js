@@ -81,7 +81,7 @@ function forwardSubmit({ meta, ctrl, shift }) {
 function frameSource(block, answer, ctx, { channel, startHeight }) {
   const nonce = ctx.boot?.cspNonce;
   const nonceAttribute = nonce ? ` nonce="${nonce}"` : '';
-  const accent = accentTokens(ctx.boot?.accent)?.light.accent || '#0f766e';
+  const accent = accentTokens(ctx.boot?.accent)?.light.accent || '#37706a';
   const styles =
     'body{margin:16px;font:14px/1.5 -apple-system,BlinkMacSystemFont,Segoe UI,sans-serif;color:#17202a}' +
     `input{accent-color:${accent}}button,input,textarea,select{font:inherit}` +

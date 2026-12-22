@@ -5,7 +5,7 @@ import { el } from './dom.js';
 const ART = {
   icon: { file: 'icon.png', width: 24, height: 24 },
   asleep: { file: 'quail-asleep.webp', width: 160, height: 122 },
-  submitted: { file: 'quail-wing-up.webp', width: 56, height: 78 },
+  submitted: { file: 'quail-wing-up.webp', width: 52, height: 72 },
   sorry: { file: 'quail-sorry.webp', width: 120, height: 87 },
 };
 

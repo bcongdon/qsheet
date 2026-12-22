@@ -110,3 +110,12 @@
   min-height: 40px;
   font-size: 13px;
 }
+/* There is no gap above the banner here, so the quail stays inside it. */
+.matrix-sheet .readonly-banner:has(.art-submitted) {
+  padding-left: 48px;
+}
+.matrix-sheet .art-submitted {
+  bottom: 2px;
+  left: 16px;
+  width: 22px;
+}

@@ -135,5 +135,6 @@ async function start() {
 
 start().catch((error) => {
   saving.showError(error);
+  inbox?.node.remove();
   workspace.append(art('sorry', boot.basePath), el('div', 'error-banner', error.message));
 });

@@ -544,7 +544,7 @@
 /* The quail stands on the banner's lower edge and rises into the gap above, so the banner is no taller for it. */
 .readonly-banner:has(.art-submitted) {
   position: relative;
-  padding-left: 80px;
+  padding-left: 76px;
 }
 .art-submitted {
   position: absolute;
@@ -553,7 +553,12 @@
 }
 .art-sorry {
   display: block;
-  margin: 48px auto 16px;
+  margin: 72px auto 16px;
+}
+.art-sorry + .error-banner {
+  width: fit-content;
+  max-width: 480px;
+  margin: 0 auto;
 }
 
 /* The art's navy outline would vanish on a dark page. */

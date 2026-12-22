@@ -3,8 +3,8 @@ import { accentTokens, applyAccent } from './accent.js';
 import { button, el } from './dom.js';
 
 // The default accent's colors in tokens.css: null means "use those".
-const DEFAULT_LIGHT = '#0f766e';
-const DEFAULT_DARK = '#14b8a6';
+const DEFAULT_LIGHT = '#37706a';
+const DEFAULT_DARK = '#79b5aa';
 const PRESETS = [
   ['Teal', null],
   ['Blue', '#2563eb'],

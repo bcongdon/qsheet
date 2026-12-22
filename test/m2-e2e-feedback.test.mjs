@@ -146,6 +146,7 @@ test(
 
 test('accent colour: picker, CLI and readable tokens', { timeout: 60000 }, async (t) => {
   for (const hex of [
+    '#37706a',
     '#0f766e',
     '#ffff00',
     '#000000',
@@ -158,7 +159,7 @@ test('accent colour: picker, CLI and readable tokens', { timeout: 60000 }, async
     const { light, dark } = accentTokens(hex);
     for (const [set, sheet] of [
       [light, '#ffffff'],
-      [dark, '#161a20'],
+      [dark, '#181b22'],
     ]) {
       assert.ok(contrast(set.accent, set['accent-ink-on']) >= 4.5, `${hex} button label`);
       assert.ok(contrast(set['accent-text'], sheet) >= 4.5, `${hex} link`);
