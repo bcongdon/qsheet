@@ -2,7 +2,11 @@
 import { el, inputFocus } from './dom.js';
 import { confirmedValues, setAnswer, toggleMulti } from '../../core/answers.mjs';
 
-/** The outer element every block starts with. The page finds a block by its `data-block-id`. */
+/**
+ * The outer element every block starts with. The page finds a block by its `data-block-id`.
+ *   wide        takes the full column rather than ending where prose ends
+ *   marksParts  its parts carry the changed and needs-review marks, so the block has none in the margin
+ */
 export function blockSection(block, className, { wide = false, marksParts = false } = {}) {
   const section = el('section', `section ${className}`);
   section.classList.toggle('is-narrow', !wide);
