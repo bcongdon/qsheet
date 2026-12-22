@@ -47,7 +47,7 @@ export function mount(block, answer, ctx) {
     state,
     section,
     notesAllowed: block.allow_cell_notes ?? state.isMatrix,
-    canToggleBlind: !!(block.blind || block.allow_unblind),
+    canToggleBlind: !!block.allow_unblind,
 
     /** Picks a variant; by default, the current one. */
     pick(variantIndex = state.variantIndex) {

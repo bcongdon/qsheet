@@ -187,6 +187,30 @@ test('triage rejects unknown layouts, unknown actions in options, and groups tha
     assert.throws(() => parseTriage(rest), message);
 });
 
+test('a fence may have any info string, and only a matching bare fence closes it', () => {
+  const question = '\n\n' + fence('choice', choice);
+  for (const [code, kind] of [
+    ['```js title="a.js"\nlet a;\n```', 'js'],
+    ['``` js\nlet a;\n```', 'js'],
+    ['~~~ python `x`\na = 1\n~~~~', 'python'],
+    ['````\n```\n```js\n````', 'code'],
+    ['```sh\n~~~\n``` not the end\n```  ', 'sh'],
+    ['  ```mermaid wide\ngraph TD\n  ```', 'mermaid'],
+  ]) {
+    const { prose, blocks } = parseDocument(code + question);
+    assert.deepEqual(
+      prose.map((segment) => [segment.kind, segment.markdown]),
+      [[kind, code]],
+    );
+    assert.equal(blocks.length, 1, code);
+  }
+  // Backticks later on the line make it inline code, not a fence.
+  const inline = parseDocument('Before\n```x``` after' + question);
+  assert.equal(inline.prose.length, 1);
+  assert.equal(inline.blocks.length, 1);
+  assert.equal(parseDocument(fence('choice', choice).replace('choice', 'choice later')).blocks.length, 1);
+});
+
 test('fences written under the earlier galley: name parse the same', () => {
   const page = '# Plan\n\n' + fence('choice', choice) + '\n';
   const { blocks } = parseDocument(page);

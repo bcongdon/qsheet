@@ -336,3 +336,25 @@ test('gallery cards go to one column on a phone', { timeout: 60000 }, async (t) 
   await page.setViewportSize({ width: 480, height: 800 });
   assert.equal(await columns(), 1);
 });
+
+test('a blind gallery reveals its labels only when allow_unblind says so', { timeout: 60000 }, async (t) => {
+  const fixture = await browserFixture(t, { example: 'matrix-32.md', all: false });
+  const { page, store, c } = fixture;
+  const toggle = page.locator('[data-focus-key="blind"]');
+  const reveal = async () => {
+    await page.locator('.shot-card').first().focus();
+    await page.keyboard.press('b');
+    return (await page.locator('.matrix-table').innerText()).includes('Crisp Neutral');
+  };
+  assert.equal(await toggle.count(), 1);
+  assert.equal(await reveal(), true);
+  for (const line of ['allow_unblind: false', '']) {
+    store.update(c.meta.id, c.markdown.replace('allow_unblind: true', line));
+    await page.reload();
+    await page.locator('.shot-card').first().waitFor();
+    assert.equal(await toggle.count(), 0);
+    assert.equal(await reveal(), false);
+  }
+  await openGalleries(fixture, ['one']);
+  assert.equal(await toggle.count(), 1);
+});

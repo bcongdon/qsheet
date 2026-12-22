@@ -1,7 +1,10 @@
-import { marked } from 'marked';
+import { Marked } from 'marked';
 import { el, escapeHtml } from './dom.js';
 import { loadEngine } from './engines.js';
+import { escapedDollar, unescapeAltDollars } from './math.js';
 import { enhanceRich } from './rich-content.js';
+
+const marked = new Marked({ extensions: [escapedDollar], walkTokens: unescapeAltDollars });
 
 const FOOTNOTE_DEFINITION = /^\[\^([^\]]+)\]:\s*(.*)$/gm;
 const FOOTNOTE_REFERENCE = /\[\^([^\]]+)\]/g;

@@ -1,7 +1,7 @@
 import { el } from './dom.js';
+import { hasMath } from './math.js';
 
-const DIAGRAM_FENCE = /^(`{3,}|~{3,})(mermaid|dot|graphviz)\b/;
-const MATH = /\$\$[\s\S]+?\$\$|\$[^\n$]+?\$/;
+const DIAGRAM_KINDS = ['mermaid', 'dot', 'graphviz'];
 const MERMAID_NAMES = {
   sequenceDiagram: 'Sequence',
   flowchart: 'Flowchart',
@@ -46,8 +46,8 @@ export function widenLargeFigures(sheet) {
 
 function figureKind({ type, kind, markdown }) {
   if (type !== 'prose') return null;
-  if (DIAGRAM_FENCE.test(markdown)) return 'diagram';
-  if (kind !== 'heading' && MATH.test(markdown)) return 'math';
+  if (DIAGRAM_KINDS.includes(kind)) return 'diagram';
+  if (kind !== 'heading' && hasMath(markdown)) return 'math';
   return null;
 }
 
@@ -61,7 +61,7 @@ function figureGrid(entries) {
       mathCard.lastChild.append(node);
       continue;
     }
-    const card = figureCard(isMath ? 'Formula' : diagramName(segment.markdown), node);
+    const card = figureCard(isMath ? 'Formula' : diagramName(segment), node);
     mathCard = isMath ? card : null;
     grid.append(card);
   }
@@ -79,9 +79,8 @@ function figureCard(caption, node) {
 }
 
 /** A figure's caption says what kind of diagram it is, read from the source. */
-function diagramName(markdown) {
-  const language = markdown.match(/^[`~]+(\S+)/)[1];
-  if (language !== 'mermaid') return 'Graph';
+function diagramName({ kind, markdown }) {
+  if (kind !== 'mermaid') return 'Graph';
   const isCode = (line) => line.trim() && !/^\s*(%%|---)/.test(line);
   const [, ...source] = markdown.split('\n');
   const type =
