@@ -11,11 +11,11 @@ export async function renderCanvas(workspace, state, changed) {
   for (const view of Object.values(views)) await view.prepare?.(boot);
   const { readonly } = state;
 
-  const hasMatrix = boot.document.blocks.some((block) => block.type === 'gallery' && block.rows);
-  workspace.classList.toggle('matrix-scroll', hasMatrix);
+  const fillsPage = isOnlyMatrix(boot);
+  workspace.classList.toggle('matrix-scroll', fillsPage);
   workspace.replaceChildren();
 
-  const sheet = el('article', hasMatrix ? 'sheet matrix-sheet' : 'sheet');
+  const sheet = el('article', fillsPage ? 'sheet matrix-sheet' : 'sheet');
   sheet.classList.toggle('is-readonly', readonly);
   sheet.append(sheetHead(boot.meta, state.model.rev));
   if (readonly) sheet.append(el('div', 'readonly-banner', readonlyText(boot, state.model.rev)));
@@ -30,6 +30,16 @@ export async function renderCanvas(workspace, state, changed) {
   // Again for the whole sheet, because blocks show text that never went through renderMarkdown.
   await enhanceRich(sheet, boot);
   widenLargeFigures(sheet);
+}
+
+/**
+ * A comparison matrix takes over the whole page only when it is the whole page. Beside anything else it's a block
+ * like the rest, and the page scrolls.
+ */
+function isOnlyMatrix({ document, meta }) {
+  const [only, ...others] = document.segments.filter((segment) => !repeatsTitle(segment, meta.title));
+  if (!only || others.length) return false;
+  return document.blocks.some((block) => block.id === only.id && block.type === 'gallery' && block.rows);
 }
 
 function sheetHead(meta, rev) {
