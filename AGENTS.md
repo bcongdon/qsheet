@@ -37,7 +37,9 @@ npm run check         # lint, build and every test. Run it before you say someth
 - No runtime dependencies. The CLI uses Node 22+ built-ins and the vendored YAML parser. Everything the browser loads is bundled: no CDNs, no frameworks.
 - Nothing outside `blocks/` may know a block type by name. If it needs to, add a member to the contract in `blocks/README.md`.
 - `core/` and `blocks/*/schema.mjs` run in Node and the browser, so they use neither one's globals.
-- Never lose what the user typed: not on a new revision, a failed save, a reload or leaving the page.
+- Never lose what the user typed: not on a new revision, a failed save, a reload, another tab or leaving the page. `web/src/saving.js` explains how; `test/unsaved-answers.test.mjs` covers each case.
+- Text shows first. Anything that needs a large library (diagrams, code, math) is drawn after the page is up, in `web/src/rich-content.js`.
+- Refer to a file in `dist/` through `assetURL` (browser) or `versionedPath` (server). Files are cached for good under those URLs.
 - Write files with `atomicWrite` (`cli/files.mjs`). Stored pages and the response JSON are read by other people's agents: add fields, but don't rename or remove any.
 - Never trust the browser about who chose what. The server works out attribution again.
 - Small files that do one thing, named for it. Comments say why, not what.

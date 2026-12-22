@@ -54,15 +54,28 @@ async function sanitize(html, boot, profiles) {
   return purifier.sanitize(html, { USE_PROFILES: profiles });
 }
 
+const footnotesByProse = new WeakMap();
+
+/** Every footnote the document defines. Each passage asks, so it is worked out once. */
+function documentFootnotes(prose) {
+  if (!prose) return [];
+  if (!footnotesByProse.has(prose)) {
+    const text = prose.map((piece) => piece.markdown).join('\n');
+    const definitions = [...text.matchAll(FOOTNOTE_DEFINITION)];
+    footnotesByProse.set(
+      prose,
+      definitions.map(([, id, note]) => [id, note]),
+    );
+  }
+  return footnotesByProse.get(prose);
+}
+
 /**
  * Takes footnote definitions out of `md` and numbers the references to them. The page renders prose piece by piece,
  * so a definition may be in another piece of the document. Returns the used footnotes in order.
  */
 function extractFootnotes(md, boot) {
-  const definitions = new Map();
-  const allProse = boot.document?.prose?.map((piece) => piece.markdown).join('\n') || '';
-  for (const [, id, text] of allProse.matchAll(FOOTNOTE_DEFINITION)) definitions.set(id, text);
-
+  const definitions = new Map(documentFootnotes(boot.document?.prose));
   const used = [];
   const body = md
     .replace(FOOTNOTE_DEFINITION, (_, id, text) => {

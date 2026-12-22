@@ -47,24 +47,44 @@ function daemon(boot, prefix) {
     reopen: () => request(`${canvas}/reopen`, 'POST', {}),
     list: () => request('canvases?status=all'),
     saveAccent: (accent) => request('settings/accent', 'PUT', { accent }),
-    /** `onReconnect` runs when the stream is back after a break, since events sent meanwhile are lost. */
+    /**
+     * `onReconnect` runs when the stream is back after a break, since events sent meanwhile are lost. A tab in the
+     * background gives its stream up: over HTTP/1.1 a browser opens six connections to a server and no more, so six
+     * open tabs would leave none for saving.
+     */
     events(callback, onReconnect) {
-      let wasLost = false;
-      const connect = () => {
-        const source = new EventSource(`${prefix}/api/events`);
+      let source;
+      let retry;
+      let isResuming = false;
+
+      function connect() {
+        source = new EventSource(`${prefix}/api/events`);
         for (const type of EVENT_TYPES)
           source.addEventListener(type, (event) => callback(JSON.parse(event.data)));
         source.onopen = () => {
-          if (wasLost) onReconnect();
-          wasLost = false;
+          if (isResuming) onReconnect();
+          isResuming = false;
         };
         source.onerror = () => {
-          wasLost = true;
+          isResuming = true;
           // The browser retries a dropped connection, but gives up for good on an error page from a proxy.
-          if (source.readyState === EventSource.CLOSED) setTimeout(connect, RECONNECT_MS);
+          if (source.readyState === EventSource.CLOSED) retry = setTimeout(connect, RECONNECT_MS);
         };
-      };
-      connect();
+      }
+
+      function pause() {
+        clearTimeout(retry);
+        source?.close();
+        source = null;
+        isResuming = true;
+      }
+
+      if (!document.hidden) connect();
+      else isResuming = true;
+      document.addEventListener('visibilitychange', () => {
+        pause();
+        if (!document.hidden) connect();
+      });
     },
   };
 }

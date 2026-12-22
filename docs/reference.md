@@ -110,6 +110,7 @@ canvases/<id>/
   meta.json            title, status, current revision, asset root and the other frontmatter values
   latest.md            the current source
   draft.json           answers in progress; removed on submit, kept on dismiss
+  write.lock           there only while something is changing this page
   revisions/vN.md      the source of each revision
   revisions/vN.assets.json   image paths as written, and the URLs they are served from
   revisions/vN.diff.json     what changed since the revision before, and the answers it flagged
@@ -130,11 +131,12 @@ Errors are `{ "error": "message" }`. `POST` and `PUT` need `Content-Type: applic
 | `GET /c/:id` | A page. `?rev=N` shows an old revision, read-only. |
 | `GET /c/:id/assets/*` | Images copied into the store. |
 | `GET /c/:id/files/*` | With `--no-copy-assets`, the images a revision of the page shows. 404 for any other file. |
-| `GET /assets/*` | The files in `dist/`. |
-| `GET /api/health` | `ok`, `version`, `pid`, `uptimeMs`, `pending`, `store`. |
+| `GET /assets/*` | The files in `dist/`, compressed. With the current `?v=` they are cached for good, otherwise checked each time. |
+| `GET /api/health` | `ok`, `version`, `root`, `build`, `pid`, `uptimeMs`, `pending`, `store`. |
 | `GET /api/canvases` | The `meta.json` of every page. Filter with `?status=` and `?session=`. |
 | `GET /api/canvases/:id` | `meta`, `document` (parsed), `markdown`, `draft`, `submission`, `diff`, `rev`, `readonly`. Takes `?rev=N`. |
-| `PUT /api/canvases/:id/draft` | Saves `{ rev, blocks, annotations, general_note }`. 409 if `rev` isn't current or the page is archived. |
+| `PUT /api/canvases/:id/draft` | Saves `{ rev, blocks, annotations, general_note }`. 409 if `rev` isn't current or the page is archived. The page also sends `tab`, and gets a 412 if another tab saved since. |
+| `POST /api/canvases/:id/draft/merge` | Adds unsaved answers to the draft: `{ rev, base, model }`, where `base` is what they were before the edits in `model`. `rev` may be an older revision. Returns the merged draft. |
 | `POST /api/canvases/:id/submit` | Takes the draft's fields, `duration_ms`, and `status: "cancelled"` to dismiss. Returns `submission`, `path`, `submissionId`. 400 for an answer the page doesn't allow, 409 for an old revision or an archived page. |
 | `POST /api/canvases/:id/reopen` | Undoes a dismissal. 409 for any other status. |
 | `POST /api/canvases/:id/archive` | Archives. |

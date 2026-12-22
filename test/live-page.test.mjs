@@ -94,3 +94,27 @@ test('the Inbox opens with a canvas whose tags were saved as text', { timeout: 6
   assert.equal(await page.locator('.inbox-entry').count(), 1);
   assert.deepEqual(errors, []);
 });
+
+test(
+  'a tab in the background gives up its event stream and catches up when it is back',
+  { timeout: 60000 },
+  async (t) => {
+    const { page, store, c, server } = await browserFixture(t);
+    const setHidden = (hidden) =>
+      page.evaluate((value) => {
+        Object.defineProperty(document, 'hidden', { configurable: true, value });
+        document.dispatchEvent(new Event('visibilitychange'));
+      }, hidden);
+    const connections = () =>
+      new Promise((resolve) => server.getConnections((error, count) => resolve(count)));
+    const before = await connections();
+    await setHidden(true);
+    await page.waitForTimeout(200);
+    assert.ok((await connections()) < before);
+    store.update(c.meta.id, store.get(c.meta.id).markdown);
+    await page.waitForTimeout(200);
+    assert.equal(await page.locator('#footerLoadBtn').isVisible(), false);
+    await setHidden(false);
+    await page.locator('#footerLoadBtn', { hasText: 'Load v2' }).waitFor();
+  },
+);

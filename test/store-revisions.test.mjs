@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { jailedPath } from '../cli/files.mjs';
 import { diffProse } from '../cli/prose-diff.mjs';
 import { Store, initialBlocks } from '../cli/store.mjs';
@@ -392,4 +394,22 @@ test('draft attribution uses exact text and cancelling preserves browser draft',
   assert.equal(submission.blocks.reply.source, 'user_override');
   assert.equal(submission.blocks.reply.edited, true);
   assert.equal(store.get(id).draft.blocks.reply.value, 'Hello  world');
+});
+
+test('updates from several processes at once each get their own revision', async () => {
+  const dir = tempDir();
+  const store = new Store(dir);
+  const { meta } = store.create('# One\n');
+  const script = `
+    import { Store } from ${JSON.stringify(new URL('../cli/store.mjs', import.meta.url).href)};
+    new Store(process.argv[1]).update(process.argv[2], '# ' + process.argv[3] + '\\n');`;
+  const run = promisify(execFile);
+  await Promise.all(
+    [1, 2, 3, 4].map((n) =>
+      run(process.execPath, ['--input-type=module', '-e', script, dir, meta.id, `Try ${n}`]),
+    ),
+  );
+  assert.equal(store.get(meta.id).meta.currentRev, 5);
+  const texts = [2, 3, 4, 5].map((rev) => store.get(meta.id, { rev }).markdown);
+  assert.equal(new Set(texts).size, 4);
 });

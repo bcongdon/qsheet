@@ -3,8 +3,19 @@ import { loadEngine } from './engines.js';
 // What each panel was drawn from, so it can be drawn again.
 const drawings = new WeakMap();
 let lastId = 0;
+let lastRedraw = 0;
+let lastDrawing = Promise.resolve();
 
-export async function drawMermaid(panel, source, boot) {
+/** One at a time, with a pause between: drawing takes long enough that several in a row would freeze the page. */
+export function drawMermaid(panel, source, boot) {
+  const drawing = lastDrawing
+    .then(() => new Promise((resolve) => setTimeout(resolve)))
+    .then(() => draw(panel, source, boot));
+  lastDrawing = drawing.catch(() => {});
+  return drawing;
+}
+
+async function draw(panel, source, boot) {
   const mermaid = await loadEngine('mermaid', boot);
   mermaid.initialize(pageConfig());
   const { svg } = await mermaid.render(`qsheet-diagram-${++lastId}`, source);
@@ -14,7 +25,9 @@ export async function drawMermaid(panel, source, boot) {
 
 /** Mermaid bakes colors into its SVG, so a theme switch draws it again. Graphviz follows the theme through CSS. */
 export async function redrawDiagrams(root) {
+  const thisRedraw = ++lastRedraw;
   for (const panel of root.querySelectorAll('.diagram.mermaid')) {
+    if (thisRedraw !== lastRedraw) return; // switched again; that one draws them all
     const drawing = drawings.get(panel);
     if (!drawing) continue;
     try {
