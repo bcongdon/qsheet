@@ -20,20 +20,24 @@ export function mount(block, answer, ctx) {
   frame.title = block.label || block.id;
   frame.setAttribute('sandbox', 'allow-scripts');
   frame.style.width = '100%';
-  frame.style.height = (block.height || 180) + 'px';
-  frame.srcdoc = frameSource(block, answer, ctx, channel);
+  const startHeight = block.height || 180;
+  frame.style.height = startHeight + 'px';
+  frame.srcdoc = frameSource(block, answer, ctx, { channel, startHeight });
   section.append(frame);
 
+  let wasInPage = false;
   window.addEventListener('message', onMessage);
   reviewHint(section, answer);
   return section;
 
   function onMessage(event) {
-    // Views have no unmount, so the listener removes itself once the page has replaced this block.
+    // Views have no unmount, so the listener removes itself once the page has replaced this block. Messages from
+    // other widgets can arrive before this block is first added, which isn't a reason to stop listening.
     if (!frame.isConnected) {
-      window.removeEventListener('message', onMessage);
+      if (wasInPage) window.removeEventListener('message', onMessage);
       return;
     }
+    wasInPage = true;
     const message = event.data;
     if (event.source !== frame.contentWindow || message?.qsheet !== channel) return;
     if (message.kind === 'resize' && Number.isFinite(message.height)) {
@@ -74,7 +78,7 @@ function forwardSubmit({ meta, ctrl, shift }) {
 }
 
 /** The frame's whole document: base styles, the bridge, then the author's HTML. */
-function frameSource(block, answer, ctx, channel) {
+function frameSource(block, answer, ctx, { channel, startHeight }) {
   const nonce = ctx.boot?.cspNonce;
   const nonceAttribute = nonce ? ` nonce="${nonce}"` : '';
   const accent = accentTokens(ctx.boot?.accent)?.light.accent || '#0f766e';
@@ -84,7 +88,8 @@ function frameSource(block, answer, ctx, channel) {
     `:focus-visible{outline:2px solid ${accent};outline-offset:1px}`;
   // An answer may contain "</script>", which would end the script early.
   const initial = JSON.stringify(answer.value ?? block.default ?? null).replace(/</g, '\\u003c');
-  const script = `(${bridge.toString()})(${initial},${JSON.stringify(channel)},${!!ctx.readonly})`;
+  const settings = [initial, JSON.stringify(channel), !!ctx.readonly, startHeight].join(',');
+  const script = `(${bridge.toString()})(${settings})`;
   const body = (block.body || '').replace(/<script\b/gi, `<script${nonceAttribute}`);
   return (
     '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">' +
