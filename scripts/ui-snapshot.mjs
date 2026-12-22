@@ -118,6 +118,18 @@ async function capture(out, root) {
       reducedMotion: 'reduce',
     })
   ).newPage();
+  // Widgets size their own frame in a few asynchronous steps, which would shift everything below by a varying amount.
+  // Transitions are off so nothing is recorded halfway through one.
+  await page.addInitScript(() => {
+    if (window !== window.top) return;
+    document.addEventListener('DOMContentLoaded', () => {
+      const style = document.createElement('style');
+      style.textContent =
+        'iframe.html-widget-frame{height:160px!important}' +
+        '*,*::before,*::after{transition:none!important;animation:none!important}';
+      document.head.append(style);
+    });
+  });
   const shots = {},
     problems = [];
   page.on('pageerror', (e) => problems.push(e.message));
@@ -129,18 +141,16 @@ async function capture(out, root) {
         window.__QSHEET_READY__ === true &&
         !/Saving/.test(document.querySelector('.footer-status')?.textContent || ''),
     );
-    // Widgets size their own frame after loading, in a few steps. Wait until every frame has held still.
-    await page.evaluate(async () => {
-      const heights = () => [...document.querySelectorAll('iframe')].map((f) => f.offsetHeight).join();
-      const wait = (ms) => new Promise((done) => setTimeout(done, ms));
-      await wait(250);
-      for (let same = 0, last = heights(), tries = 0; last && same < 6 && tries < 50; tries++) {
-        await wait(100);
-        const now = heights();
-        same = now === last ? same + 1 : 0;
-        last = now;
-      }
-    });
+    // Lazy images change the layout when they arrive, so load them all first.
+    await page.evaluate(() =>
+      Promise.all(
+        [...document.images].map((image) => {
+          image.loading = 'eager';
+          return image.decode().catch(() => {});
+        }),
+      ),
+    );
+    await page.waitForTimeout(250);
   };
   const go = async (where) => {
     await page.goto(base + where);
