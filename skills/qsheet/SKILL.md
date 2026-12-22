@@ -32,13 +32,13 @@ mkdir -p ~/.agents/skills && ln -s ~/.local/share/qsheet/skills/qsheet ~/.agents
 2. **Write the file** next to the work it's about, for example `plan.qsheet.md`.
 3. **Open it:** `qsheet create plan.qsheet.md --json`. This checks the file, starts the local server if needed, and prints `id`, `url` and `localUrl`. If a block is wrong it names the line and the fix; correct it and run it again.
 4. **Give the user the `url`** in one short line, saying what you need from them. Don't repeat the questions in chat.
-5. **Wait for the submission** without blocking the conversation:
+5. **Wait for the submission.** Always do this rather than moving on or guessing, but without blocking the conversation:
    - Claude Code: run `qsheet watch <id> --once --quiet-start --since-rev <rev>` in the background. It prints one line and exits when they submit.
    - Codex, or anywhere without background commands: end your turn and ask the user to tell you when they've submitted.
 6. **Read it:** `qsheet read <id> --format markdown`. Use `--format json` for the full record.
 7. **Act on the answers,** then say briefly what you did.
 
-To ask a follow-up on the same page, edit the file and run `qsheet update <id> plan.qsheet.md --json`, then watch again with the new `rev`. Answers carry over wherever the question hasn't changed, and changed questions are flagged, so **keep block and row ids stable**.
+To ask a follow-up on the same page, edit the file and run `qsheet update <id> plan.qsheet.md --json`, then watch again with the new `rev`. Until the new revision is answered, `read` returns the previous response, so check `revision`. Answers carry over wherever the question hasn't changed, and changed questions are flagged, so **keep block and row ids stable**.
 
 ## Reading the answers
 
@@ -160,4 +160,4 @@ Full syntax: `docs/pages.md` in the clone. Worked examples: `examples/`, startin
 - **Codex's sandbox blocks the server:** ask for permission to run `qsheet create` outside the sandbox.
 - **You lost track of a page** after a restart: `qsheet list --all --json`, then `qsheet read <id>`. Don't create it again.
 - **Anything else:** `qsheet doctor`.
-- `qsheet render` (a standalone HTML file) isn't built yet.
+- **They dismissed the page, then reopened it:** `watch` reports the old dismissal first. Pass its time: `--after <submitted_at>`.

@@ -8,6 +8,7 @@
 
 /* Title and filters */
 .block-frame {
+  --pill-pad: 14px;
   margin-inline: calc(-1 * var(--bleed));
 }
 .block-head {
@@ -97,7 +98,7 @@
 }
 /* A faint stripe on every other visible row. :where() keeps it weaker than the hover and flagged fills below. */
 .triage-list .triage-row:where(:nth-child(even of .triage-row:not([hidden]))) {
-  background: color-mix(in srgb, var(--ink) 3%, transparent);
+  background: var(--stripe);
 }
 .triage-list .triage-row.needs-review {
   background: color-mix(in srgb, var(--warn-bg) 45%, transparent);
@@ -105,7 +106,7 @@
 /* Rows on a read-only page don't light up. A flagged row keeps its amber on hover, unless it is on a stripe. */
 .sheet:not(.is-readonly) .triage-list .triage-row:not(.needs-review):hover,
 .triage-list .triage-row.needs-review:where(:nth-child(even of .triage-row:not([hidden]))):hover {
-  background: color-mix(in srgb, var(--ink) 5%, transparent);
+  background: var(--row-hover);
 }
 /* Actions sit on the title's line, so they stay put when the text under it grows. */
 .triage-list .seg-group {
@@ -120,7 +121,7 @@
   .triage-list .seg-group {
     flex-wrap: wrap;
     justify-self: start;
-    margin: 0 0 0 -10px;
+    margin: 0 0 0 calc(-1 * var(--pill-pad));
   }
 }
 .triage-group-head {
@@ -274,7 +275,7 @@
   padding-right: var(--bleed);
 }
 .triage-table .col-action .seg-group {
-  margin: -3px 0 -3px -10px;
+  margin: -3px 0 -3px calc(-1 * var(--pill-pad));
 }
 
 /* Under a table row: detail, review hint, rationale and note */
@@ -365,7 +366,7 @@
 }
 
 /*
- * Actions as borderless pills with one filled selection. Pills hang 10px left where they start a line, so the text inside
+ * Actions as borderless pills with one filled selection. Pills hang left by their padding where they start a line, so the text inside
  * them shares the edge of the text around them.
  */
 .seg-group {
@@ -380,8 +381,10 @@
   }
 }
 .seg-btn {
+  display: inline-flex;
+  align-items: center;
   height: 28px;
-  padding: 0 10px;
+  padding: 0 var(--pill-pad);
   border-radius: 5px;
   color: var(--ink-secondary);
   font-size: 13px;
@@ -399,6 +402,22 @@
 .seg-btn.active-user {
   background: var(--accent);
   color: var(--accent-ink-on);
+}
+/*
+ * The reviewer's own answer carries a check, so it differs from a suggestion by shape as well as color. The check and
+ * its gap take 15px out of the pill's own padding, so the pill keeps its width and its neighbors stay put.
+ */
+.seg-btn.active-user {
+  --check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 22'%3E%3Cpath d='M3 12.5C5 13.5 7.5 16 9 18.5C11.5 12.5 15.5 7 21 3.5' fill='none' stroke='%23000' stroke-width='4.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  padding: 0 calc(var(--pill-pad) - 7.5px);
+}
+.seg-btn.active-user::before {
+  content: '';
+  width: 11px;
+  height: 10px;
+  margin-right: 4px;
+  background: currentColor;
+  mask: var(--check) center / contain no-repeat;
 }
 
 /* Matrix options: a mark and its text. The mark carries the state, so there is no box and the text never changes weight. */
@@ -474,7 +493,7 @@
 
 /*
  * Notes. The field takes the "Add note" line's own space, so opening one moves nothing: not the row, not the column.
- * Its box hangs 10px left, as action pills do, so its text shares the edge of the text around it.
+ * Its box hangs 10px left, so its text shares the edge of the text around it.
  */
 .row-note {
   display: flex;
@@ -521,6 +540,9 @@
 }
 .triage-main .col-action .note-input {
   max-width: 100%;
+  /* Under the pills, so it starts where they do. */
+  margin-left: calc(-1 * var(--pill-pad));
+  padding: 0 calc(var(--pill-pad) - 1px);
 }
 .note-add {
   padding: 0;

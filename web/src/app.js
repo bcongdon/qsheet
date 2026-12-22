@@ -2,6 +2,7 @@
 // the state object from page-state.js. Parts never import each other's instances: they get what they need here.
 import './styles/index.css';
 import { applyAccent } from './accent.js';
+import { art } from './art.js';
 import { renderCanvas } from './canvas-page.js';
 import { el } from './dom.js';
 import { createFooter } from './footer.js';
@@ -36,8 +37,9 @@ const sidebar = createSidebar({
   startsClosed: !state.model,
   currentId: boot.meta?.id,
   href: wire.href,
+  basePath: boot.basePath,
 });
-const inbox = state.model ? null : createInbox({ href: wire.href });
+const inbox = state.model ? null : createInbox({ href: wire.href, basePath: boot.basePath });
 const saving = createSaving(state, wire, {
   onStatus: () => footer.update(),
   onEdit: () => drawer.update(),
@@ -133,5 +135,6 @@ async function start() {
 
 start().catch((error) => {
   saving.showError(error);
-  workspace.append(el('div', 'error-banner', error.message));
+  inbox?.node.remove();
+  workspace.append(art('sorry', boot.basePath), el('div', 'error-banner', error.message));
 });

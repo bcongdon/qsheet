@@ -1,42 +1,45 @@
 /*
  * Every custom property the page uses: colors for both themes, fonts and shared sizes.
  * accent.js overrides the accent group at runtime when the user picks another color, so keep those names.
- * diagrams.js reads the plain colors for Mermaid, which only understands literal values.
+ * mermaid.js reads the plain colors for Mermaid, which only understands literal values.
  */
 :root {
   /* Surfaces: chrome is the frame around the page, sheet is the page. */
-  --chrome: #f3f4f6;
-  --chrome-subtle: #e9ecf0;
-  --chrome-hover: #e3e7ec;
+  --chrome: #f4f3ef;
+  --chrome-subtle: #eae8e1;
+  --chrome-hover: #e4e1d8;
   --sheet: #ffffff;
-  --sheet-subtle: #f8f9fb;
+  --sheet-subtle: #faf9f6;
 
-  --ink: #15191f;
-  --ink-secondary: #57606a;
-  --ink-muted: #6e7782;
-  --border: #dde1e6;
-  --border-subtle: #eaedf1;
-  --border-strong: #c6cdd5;
+  --ink: #1e2245;
+  --ink-secondary: #585c74;
+  --ink-muted: #666a80;
+  --border: #e0ddd4;
+  --border-subtle: #ebe9e2;
+  --border-strong: #c9c5b9;
 
   /* Accent: the reviewer's own picks, links and the primary button. */
-  --accent: #0f766e;
-  --accent-hover: #0c625b;
-  --accent-text: #0f766e;
+  --accent: #37706a;
+  --accent-hover: #2c5b56;
+  --accent-text: #37706a;
   --accent-ink-on: #ffffff;
-  --accent-soft: #e7f4f2;
-  --accent-border: #9bd2cb;
-  --focus-ring: rgba(15, 118, 110, 0.28);
-  /* Set by accent.js, unused here. Write --accent or --accent-text instead. */
-  --teal: var(--accent);
-  --dot-pending: var(--accent-text);
+  --accent-soft: #e9f1ef;
+  --accent-border: #a3c3be;
+  --focus-ring: rgba(55, 112, 106, 0.3);
 
   /* Neutral selection: something chosen, but not by the reviewer. */
-  --ai-fill: #e9eef3;
-  --ai-ink: #1d2939;
-  --ai-border: #ccd5df;
-  /* Drawn from the ink so they read in both themes; the chrome greys nearly match the dark sheet. */
-  --fill-neutral: color-mix(in srgb, var(--ink) 9%, transparent);
-  --fill-neutral-hover: color-mix(in srgb, var(--ink) 6%, transparent);
+  --ai-fill: #eeece6;
+  --ai-ink: #1e2245;
+  --ai-border: #d3cfc4;
+  /*
+   * Fills and stripes are a transparent tint, so they read on any surface. In light mode the tint is a warm brown,
+   * because the navy ink would turn them blue; the dark theme's cream ink is warm already.
+   */
+  --tint: #4a3f22;
+  --fill-neutral: color-mix(in srgb, var(--tint) 11%, transparent);
+  --fill-neutral-hover: color-mix(in srgb, var(--tint) 7%, transparent);
+  --stripe: color-mix(in srgb, var(--tint) 3.5%, transparent);
+  --row-hover: color-mix(in srgb, var(--tint) 6%, transparent);
 
   --note-bg: #f1f5f9;
   --note-border: #475569;
@@ -72,30 +75,31 @@
   --bleed: 16px;
 }
 [data-theme='dark'] {
-  --chrome: #0f1216;
-  --chrome-subtle: #161b22;
-  --chrome-hover: #1e242d;
-  --sheet: #161a20;
-  --sheet-subtle: #1c2129;
+  --chrome: #13151b;
+  --chrome-subtle: #1e222b;
+  --chrome-hover: #272c37;
+  --sheet: #181b22;
+  --sheet-subtle: #1e222b;
 
-  --ink: #e6eaf0;
-  --ink-secondary: #9aa3ae;
-  --ink-muted: #7d8793;
-  --border: #272e38;
-  --border-subtle: #1f252e;
-  --border-strong: #374150;
+  --ink: #ece8dd;
+  --ink-secondary: #aeb0b9;
+  --ink-muted: #9093a0;
+  --border: #2d323d;
+  --border-subtle: #242933;
+  --border-strong: #434a58;
 
-  --accent: #14b8a6;
-  --accent-hover: #2dd4bf;
-  --accent-text: #2dd4bf;
-  --accent-ink-on: #061816;
-  --accent-soft: #102a28;
-  --accent-border: #1d5751;
-  --focus-ring: rgba(45, 212, 191, 0.3);
+  --accent: #79b5aa;
+  --accent-hover: #93c7bd;
+  --accent-text: #8cc4b9;
+  --accent-ink-on: #0f1f1d;
+  --accent-soft: #223230;
+  --accent-border: #446b65;
+  --focus-ring: rgba(121, 181, 170, 0.34);
 
-  --ai-fill: #232a35;
-  --ai-ink: #dce4ee;
-  --ai-border: #364152;
+  --ai-fill: #2a2f3a;
+  --ai-ink: #ece8dd;
+  --ai-border: #444b59;
+  --tint: var(--ink);
 
   --note-bg: #18202c;
   --note-border: #64748b;

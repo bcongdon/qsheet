@@ -6,7 +6,7 @@ import { el } from './dom.js';
 
 const BLACK = '#000000';
 const WHITE = '#ffffff';
-const DARK_SHEET = '#161a20';
+const DARK_SHEET = '#181b22'; // --sheet in the dark theme
 
 /** `{ light, dark }`, each mapping token names to CSS colors, or null for the default accent. */
 export function accentTokens(value) {
@@ -56,13 +56,11 @@ export function contrast(a, b) {
 function tokens({ solid, hover, text, onSolid, sheet, softAmount, ringOpacity }) {
   return {
     accent: solid,
-    teal: solid,
     'accent-hover': hover,
     'accent-text': text,
     'accent-ink-on': onSolid,
     'accent-soft': mix(sheet, solid, softAmount),
     'accent-border': mix(sheet, solid, 0.42),
-    'dot-pending': text,
     'focus-ring': `rgba(${channels(solid).join(', ')}, ${ringOpacity})`,
   };
 }

@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/quail-strut.webp" width="160" alt="A quail carrying a cue sheet in its beak">
+</p>
+
 <h1 align="center">qsheet</h1>
 
 <p align="center"><b>A decision canvas for agents.</b><br>Say it "cue sheet".</p>
@@ -61,7 +65,7 @@ options:
 ```
 ````
 
-[`examples/every-state.md`](examples/every-state.md) shows every block. [`docs/pages.md`](docs/pages.md) has the full syntax and response format.
+[`examples/every-state.md`](examples/every-state.md) shows every block. [`docs/pages.md`](docs/pages.md) has the full syntax and response format, and [`docs/reference.md`](docs/reference.md) the commands, settings and HTTP API.
 
 ## Agent skill
 
@@ -107,18 +111,29 @@ qsheet config unset accent   # back to teal
 
 Any hex color works. It is saved in the store's `config.json`, so it applies on every device, and it is lightened or darkened where needed to keep text readable in both themes. Command-line changes show after a page reload.
 
-## Status
+## Make it yours
 
-This is an early release. Creating, answering, revising and reading pages all work. Still to come: `qsheet render` for a standalone HTML file, and a prompt to load a new revision while you have the page open (reload for now).
+qsheet is meant to be forked. It's plain JavaScript with no framework and no runtime dependencies, in small files that do one thing.
 
-## Development
+| To change | Look at |
+|---|---|
+| The questions you can ask | [`blocks/`](blocks/README.md): one folder per type. Copy one, change it, add two lines |
+| The colors | `web/src/styles/tokens.css` |
+| The bird | `web/src/art/` |
+| How agents use it | `skills/qsheet/SKILL.md` |
+| Everything else | The map in [`AGENTS.md`](AGENTS.md) |
 
-```sh
-./scripts/setup.sh           # installs pinned build dependencies (needs pnpm) and rebuilds dist/
-node --test test/*.test.mjs  # the browser tests need Chrome
+Or give it to your agent:
+
+```text
+Fork https://github.com/bcongdon/qsheet and read AGENTS.md and blocks/README.md. Add a block type for <what you want to be asked>, with a view, styles, an example page and tests. Run `npm run check` before you show me.
 ```
 
-[`AGENTS.md`](AGENTS.md) has the conventions. The UI is tested with [tear](https://github.com/anomalyco/tear), whose README this one borrows from.
+You need pnpm for the build tools: run `./scripts/setup.sh` once, then `npm run check` for lint, build and tests. The browser tests need Chrome. The UI is tested with [tear](https://github.com/anomalyco/tear), whose README this one borrows from.
+
+## Status
+
+This is an early release. Creating, answering, revising and reading pages all work. Still to come: a standalone HTML version of a page, and a prompt to load a new revision while you have the page open (reload for now).
 
 ## License
 
