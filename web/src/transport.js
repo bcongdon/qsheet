@@ -1,6 +1,25 @@
+const EVENT_TYPES = [
+  'canvas.created',
+  'canvas.updated',
+  'canvas.submitted',
+  'canvas.archived',
+  'draft',
+  'submitted',
+];
+
+/**
+ * How the page loads and stores answers. A live page talks to the daemon; a standalone file ('static') keeps
+ * everything in this browser. Both have the same members.
+ */
 export function transport(boot) {
   const prefix = (boot.basePath || '').replace(/\/$/, '');
-  const key = `qsheet:draft:${boot.docHash || boot.meta?.id || 'document'}`;
+  const href = (id) => `${prefix}${id ? `/c/${id}` : '/'}`;
+  return { href, ...(boot.mode === 'static' ? browserStorage(boot) : daemon(boot, prefix)) };
+}
+
+function daemon(boot, prefix) {
+  const canvas = `canvases/${boot.meta?.id}`;
+
   async function request(endpoint, method = 'GET', body, { keepalive = false } = {}) {
     const result = await fetch(`${prefix}/api/${endpoint}`, {
       method,
@@ -9,97 +28,61 @@ export function transport(boot) {
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
     const json = await result.json();
-    if (!result.ok)
-      throw Object.assign(new Error(json.error || `Request failed (${result.status})`), {
-        status: result.status,
-      });
-    return json;
+    if (result.ok) return json;
+    const error = new Error(json.error || `Request failed (${result.status})`);
+    throw Object.assign(error, { status: result.status });
   }
+
+  return {
+    restore: () => boot.draft || boot.submission,
+    /** `keepalive` lets the request outlive the page. */
+    save: (model, { keepalive } = {}) => request(`${canvas}/draft`, 'PUT', model, { keepalive }),
+    submit: (payload) => request(`${canvas}/submit`, 'POST', payload),
+    reopen: () => request(`${canvas}/reopen`, 'POST', {}),
+    list: () => request('canvases?status=all'),
+    saveAccent: (accent) => request('settings/accent', 'PUT', { accent }),
+    events(callback) {
+      const source = new EventSource(`${prefix}/api/events`);
+      for (const type of EVENT_TYPES)
+        source.addEventListener(type, (event) => callback(JSON.parse(event.data)));
+    },
+  };
+}
+
+function browserStorage(boot) {
+  const key = `qsheet:draft:${boot.docHash || boot.meta?.id || 'document'}`;
+
+  function store(value) {
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+    } catch {}
+  }
+
   return {
     restore() {
-      if (boot.mode !== 'static') return boot.draft || boot.submission;
       try {
         return JSON.parse(localStorage.getItem(key)) || boot.draft;
       } catch {
         return boot.draft;
       }
     },
-    async save(model, options) {
-      if (boot.mode === 'static') {
-        try {
-          localStorage.setItem(key, JSON.stringify(model));
-        } catch {}
-        return model;
-      }
-      return request(`canvases/${boot.meta.id}/draft`, 'PUT', model, options);
+    async save(model) {
+      store(model);
+      return model;
     },
     async submit(payload) {
-      if (boot.mode === 'static') {
-        try {
-          localStorage.setItem(key, JSON.stringify(payload));
-        } catch {}
-        return { submission: payload };
-      }
-      return request(`canvases/${boot.meta.id}/submit`, 'POST', payload);
+      store(payload);
+      return { submission: payload };
     },
     async reopen() {
-      if (boot.mode === 'static') {
-        try {
-          localStorage.removeItem(key);
-        } catch {}
-        return { ...boot.meta, status: 'pending' };
-      }
-      return request(`canvases/${boot.meta.id}/reopen`, 'POST', {});
+      try {
+        localStorage.removeItem(key);
+      } catch {}
+      return { ...boot.meta, status: 'pending' };
     },
-    list() {
-      return boot.mode === 'static'
-        ? Promise.resolve(boot.canvases || [boot.meta])
-        : request('canvases?status=all');
-    },
-    saveAccent(accent) {
-      return request('settings/accent', 'PUT', { accent });
-    },
-    get(id, rev) {
-      return request(`canvases/${encodeURIComponent(id)}${rev ? `?rev=${rev}` : ''}`);
-    },
-    events(callback) {
-      if (boot.mode === 'static') return () => {};
-      const source = new EventSource(`${prefix}/api/events`);
-      for (const type of [
-        'canvas.created',
-        'canvas.updated',
-        'canvas.submitted',
-        'canvas.archived',
-        'draft',
-        'submitted',
-      ])
-        source.addEventListener(type, (event) => callback(JSON.parse(event.data)));
-      return () => source.close();
-    },
-    href(id) {
-      return `${prefix}${id ? `/c/${id}` : '/'}`;
-    },
+    list: async () => boot.canvases || [boot.meta],
+    // The accent picker is hidden and nothing else changes the canvas, so there is nothing to save or follow.
+    saveAccent: async () => {},
+    events() {},
   };
-}
-export async function copyJSON(payload) {
-  const text = JSON.stringify(payload, null, 2);
-  if (navigator.clipboard?.writeText) return navigator.clipboard.writeText(text);
-  const textarea = document.createElement('textarea');
-  textarea.value = text;
-  textarea.style.position = 'fixed';
-  textarea.style.opacity = '0';
-  document.body.append(textarea);
-  textarea.select();
-  document.execCommand('copy');
-  textarea.remove();
-}
-export function downloadJSON(payload) {
-  const link = document.createElement('a'),
-    url = URL.createObjectURL(
-      new Blob([JSON.stringify(payload, null, 2) + '\n'], { type: 'application/json' }),
-    );
-  link.href = url;
-  link.download = `${payload.canvas_id}.response.json`;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

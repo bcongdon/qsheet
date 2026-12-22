@@ -1,174 +1,108 @@
 import { normalizeAccent } from '../../core/accent.mjs';
-import { el, button } from './dom.js';
-// One chosen colour becomes every accent token in both themes. Its hue is kept; its lightness moves only as far
+import { el } from './dom.js';
+
+// One chosen color becomes every accent token in both themes. Its hue is kept; its lightness moves only as far
 // as it must for button labels and links to stay readable. Values are plain hex because Mermaid reads them.
-const channels = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
-const toHex = (rgb) =>
-  '#' +
-  rgb
-    .map((c) =>
-      Math.round(Math.max(0, Math.min(255, c)))
-        .toString(16)
-        .padStart(2, '0'),
-    )
-    .join('');
-const mix = (from, to, amount) => {
-  const a = channels(from),
-    b = channels(to);
-  return toHex(a.map((c, i) => c + (b[i] - c) * amount));
-};
-const luminance = (hex) => {
-  const [r, g, b] = channels(hex).map((c) =>
-    (c /= 255) <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4,
-  );
-  return r * 0.2126 + g * 0.7152 + b * 0.0722;
-};
-export const contrast = (a, b) => {
-  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
-  return (hi + 0.05) / (lo + 0.05);
-};
-const until = (color, toward, against, ratio) => {
-  for (let step = 0; step <= 50; step++) {
-    const next = mix(color, toward, step / 50);
-    if (contrast(next, against) >= ratio) return next;
-  }
-  return toward;
-};
-const alpha = (hex, a) => `rgba(${channels(hex).join(', ')}, ${a})`;
-function tokens({ solid, hover, text, on, sheet, soft, border, ring }) {
+
+const BLACK = '#000000';
+const WHITE = '#ffffff';
+const DARK_SHEET = '#161a20';
+
+/** `{ light, dark }`, each mapping token names to CSS colors, or null for the default accent. */
+export function accentTokens(value) {
+  const color = normalizeAccent(value);
+  if (!color) return null;
+  const light = shiftUntilReadable(color, { toward: BLACK, against: WHITE, ratio: 4.9 });
+  const dark = shiftUntilReadable(color, { toward: WHITE, against: DARK_SHEET, ratio: 6 });
+  return {
+    light: tokens({
+      solid: light,
+      hover: mix(light, BLACK, 0.16),
+      text: light,
+      onSolid: WHITE,
+      sheet: WHITE,
+      softAmount: 0.1,
+      ringOpacity: 0.3,
+    }),
+    dark: tokens({
+      solid: dark,
+      hover: mix(dark, WHITE, 0.2),
+      text: shiftUntilReadable(dark, { toward: WHITE, against: DARK_SHEET, ratio: 7.5 }),
+      onSolid: '#0b0f14',
+      sheet: DARK_SHEET,
+      softAmount: 0.14,
+      ringOpacity: 0.34,
+    }),
+  };
+}
+
+/** Overrides the accent tokens from tokens.css, or restores them when `value` is the default. */
+export function applyAccent(value) {
+  document.querySelector('#accentTokens')?.remove();
+  const themes = accentTokens(value);
+  if (!themes) return;
+  const css = `:root{${declarations(themes.light)}}[data-theme="dark"]{${declarations(themes.dark)}}`;
+  const style = el('style', '', css);
+  style.id = 'accentTokens';
+  document.head.append(style);
+}
+
+/** The WCAG contrast ratio between two hex colors. */
+export function contrast(a, b) {
+  const [darker, lighter] = [luminance(a), luminance(b)].sort((x, y) => x - y);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+function tokens({ solid, hover, text, onSolid, sheet, softAmount, ringOpacity }) {
   return {
     accent: solid,
     teal: solid,
     'accent-hover': hover,
     'accent-text': text,
-    'accent-ink-on': on,
-    'accent-soft': mix(sheet, solid, soft),
-    'accent-border': mix(sheet, solid, border),
+    'accent-ink-on': onSolid,
+    'accent-soft': mix(sheet, solid, softAmount),
+    'accent-border': mix(sheet, solid, 0.42),
     'dot-pending': text,
-    'focus-ring': alpha(solid, ring),
+    'focus-ring': `rgba(${channels(solid).join(', ')}, ${ringOpacity})`,
   };
 }
-export function accentTokens(value) {
-  const color = normalizeAccent(value);
-  if (!color) return null;
-  const light = until(color, '#000000', '#ffffff', 4.9),
-    sheet = '#161a20',
-    dark = until(color, '#ffffff', sheet, 6);
-  return {
-    light: tokens({
-      solid: light,
-      hover: mix(light, '#000000', 0.16),
-      text: light,
-      on: '#ffffff',
-      sheet: '#ffffff',
-      soft: 0.1,
-      border: 0.42,
-      ring: 0.3,
-    }),
-    dark: tokens({
-      solid: dark,
-      hover: mix(dark, '#ffffff', 0.2),
-      text: until(dark, '#ffffff', sheet, 7.5),
-      on: '#0b0f14',
-      sheet,
-      soft: 0.14,
-      border: 0.42,
-      ring: 0.34,
-    }),
-  };
+
+function declarations(set) {
+  return Object.entries(set)
+    .map(([name, value]) => `--${name}:${value}`)
+    .join(';');
 }
-export function applyAccent(value) {
-  document.querySelector('#accentTokens')?.remove();
-  const sets = accentTokens(value);
-  if (!sets) return;
-  const css = (set) =>
-      Object.entries(set)
-        .map(([name, v]) => `--${name}:${v}`)
-        .join(';'),
-    style = el('style', '', `:root{${css(sets.light)}}[data-theme="dark"]{${css(sets.dark)}}`);
-  style.id = 'accentTokens';
-  document.head.append(style);
-}
-const DEFAULT = '#0f766e';
-const PRESETS = [
-  ['Teal', null],
-  ['Blue', '#2563eb'],
-  ['Indigo', '#4f46e5'],
-  ['Purple', '#8b3fc7'],
-  ['Pink', '#be2f6e'],
-  ['Red', '#c2362b'],
-  ['Orange', '#b4530a'],
-  ['Green', '#2f7d32'],
-  ['Graphite', '#4b5563'],
-];
-/** A button showing the current accent, opening a small panel of presets and a custom colour. `save` persists the choice. */
-export function mountAccentPicker(initial, { save, onApply }) {
-  let current = normalizeAccent(initial),
-    saved = current,
-    timer;
-  const wrap = el('div', 'accent-picker'),
-    toggle = button('', () => {}, 'icon-btn accent-toggle'),
-    panel = el('div', 'accent-panel'),
-    status = el('p', 'accent-status');
-  toggle.setAttribute('aria-label', 'Accent color');
-  toggle.title = 'Accent color';
-  toggle.append(el('span', 'accent-dot'));
-  panel.id = 'accentPanel';
-  panel.popover = 'auto';
-  panel.setAttribute('role', 'dialog');
-  panel.setAttribute('aria-label', 'Accent color');
-  toggle.setAttribute('popovertarget', panel.id);
-  const swatches = el('div', 'accent-swatches');
-  swatches.setAttribute('role', 'group');
-  swatches.setAttribute('aria-label', 'Preset colors');
-  const custom = el('input', 'accent-custom');
-  custom.type = 'color';
-  const label = el('label', 'accent-custom-row');
-  label.append(custom, el('span', '', 'Custom color'));
-  status.setAttribute('role', 'status');
-  status.hidden = true;
-  const sync = () => {
-    for (const b of swatches.children)
-      b.setAttribute('aria-pressed', String((b.dataset.accent || null) === current));
-    custom.value = current || DEFAULT;
-  };
-  const choose = (value, wait = 0) => {
-    current = normalizeAccent(value);
-    applyAccent(current);
-    sync();
-    status.hidden = true;
-    clearTimeout(timer);
-    timer = setTimeout(async () => {
-      const sent = current;
-      onApply();
-      try {
-        await save(sent);
-        saved = sent;
-      } catch (error) {
-        if (sent !== current) return;
-        current = saved;
-        applyAccent(current);
-        sync();
-        onApply();
-        status.textContent = `Couldn't save: ${error.message}`;
-        status.hidden = false;
-      }
-    }, wait);
-  };
-  for (const [name, value] of PRESETS) {
-    const b = button('', () => choose(value), 'accent-swatch'),
-      sets = accentTokens(value || DEFAULT);
-    b.style.setProperty('--swatch-light', sets.light.accent);
-    b.style.setProperty('--swatch-dark', value ? sets.dark.accent : '#14b8a6');
-    b.dataset.accent = value || '';
-    b.title = value ? name : `${name} (default)`;
-    b.setAttribute('aria-label', b.title);
-    swatches.append(b);
+
+/** Moves `color` toward black or white in small steps until it reaches the contrast ratio. */
+function shiftUntilReadable(color, { toward, against, ratio }) {
+  const steps = 50;
+  for (let step = 0; step <= steps; step++) {
+    const shifted = mix(color, toward, step / steps);
+    if (contrast(shifted, against) >= ratio) return shifted;
   }
-  // Dragging in the system colour picker fires continuously; the page follows it and the save waits for a pause.
-  custom.addEventListener('input', () => choose(custom.value, 250));
-  panel.append(swatches, label, status);
-  wrap.append(toggle, panel);
-  sync();
-  return wrap;
+  return toward;
+}
+
+function mix(from, to, amount) {
+  const target = channels(to);
+  const mixed = channels(from).map((channel, i) => channel + (target[i] - channel) * amount);
+  return `#${mixed.map(hexPair).join('')}`;
+}
+
+function channels(hex) {
+  return [1, 3, 5].map((start) => parseInt(hex.slice(start, start + 2), 16));
+}
+
+function hexPair(channel) {
+  return Math.round(Math.max(0, Math.min(255, channel)))
+    .toString(16)
+    .padStart(2, '0');
+}
+
+function luminance(hex) {
+  const [r, g, b] = channels(hex).map((channel) => {
+    const value = channel / 255;
+    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  });
+  return r * 0.2126 + g * 0.7152 + b * 0.0722;
 }

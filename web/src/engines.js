@@ -1,17 +1,26 @@
 const loads = new Map();
-export function loadEngine(name, boot = {}) {
-  if (window.__QSHEET_ENGINES__?.[name]) return Promise.resolve(window.__QSHEET_ENGINES__[name]);
-  if (!loads.has(name))
-    loads.set(
-      name,
-      new Promise((resolve, reject) => {
-        const script = document.createElement('script');
-        script.src = `${boot.basePath || ''}/assets/vendor/${name}.js`;
-        if (boot.cspNonce) script.nonce = boot.cspNonce;
-        script.onload = () => resolve(window.__QSHEET_ENGINES__[name]);
-        script.onerror = () => reject(new Error(`Could not load local ${name} engine`));
-        document.head.append(script);
-      }),
-    );
+
+/**
+ * Loads one of the large libraries in dist/vendor/ (mermaid, viz, prism, katex, dompurify) the first time a page
+ * needs it. A standalone page has them inlined already, in window.__QSHEET_ENGINES__.
+ */
+export async function loadEngine(name, boot = {}) {
+  const module = window.__QSHEET_ENGINES__?.[name] || (await loadOnce(name, boot));
+  return module.default || module;
+}
+
+function loadOnce(name, boot) {
+  if (!loads.has(name)) loads.set(name, loadScript(name, boot));
   return loads.get(name);
+}
+
+function loadScript(name, boot) {
+  return new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = `${boot.basePath || ''}/assets/vendor/${name}.js`;
+    if (boot.cspNonce) script.nonce = boot.cspNonce;
+    script.onload = () => resolve(window.__QSHEET_ENGINES__[name]);
+    script.onerror = () => reject(new Error(`Could not load local ${name} engine`));
+    document.head.append(script);
+  });
 }

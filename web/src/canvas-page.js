@@ -1,0 +1,111 @@
+import { views } from '../../blocks/views.js';
+import { mountAnnotations } from './annotations.js';
+import { el } from './dom.js';
+import { groupFigures, widenLargeFigures } from './figures.js';
+import { renderMarkdown } from './markdown.js';
+import { enhanceRich } from './rich-content.js';
+
+/** Draws the canvas into `workspace`, replacing what was there. `changed` is called after every edit. */
+export async function renderCanvas(workspace, state, changed) {
+  const { boot } = state;
+  for (const view of Object.values(views)) await view.prepare?.(boot);
+  const { readonly } = state;
+
+  const fillsPage = isOnlyMatrix(boot);
+  workspace.classList.toggle('matrix-scroll', fillsPage);
+  workspace.replaceChildren();
+
+  const sheet = el('article', fillsPage ? 'sheet matrix-sheet' : 'sheet');
+  sheet.classList.toggle('is-readonly', readonly);
+  sheet.append(sheetHead(boot.meta, state.model.rev));
+  if (readonly) sheet.append(el('div', 'readonly-banner', readonlyText(boot, state.model.rev)));
+
+  // What every block view and annotation gets; blocks/README.md documents it.
+  const ctx = { changed, readonly, boot, review: state.arrivedForReview };
+  sheet.append(...groupFigures(await mountSegments(state, ctx)));
+  if (boot.document.frontmatter.allow_general_note !== false && (!readonly || state.model.general_note))
+    sheet.append(generalNote(state, changed));
+
+  workspace.append(sheet);
+  // Again for the whole sheet, because blocks show text that never went through renderMarkdown.
+  await enhanceRich(sheet, boot);
+  widenLargeFigures(sheet);
+}
+
+/**
+ * A comparison matrix takes over the whole page only when it is the whole page. Beside anything else it's a block
+ * like the rest, and the page scrolls.
+ */
+function isOnlyMatrix({ document, meta }) {
+  const [only, ...others] = document.segments.filter((segment) => !repeatsTitle(segment, meta.title));
+  if (!only || others.length) return false;
+  return document.blocks.some((block) => block.id === only.id && block.type === 'gallery' && block.rows);
+}
+
+function sheetHead(meta, rev) {
+  const head = el('div', 'sheet-head');
+  head.append(
+    el('h1', 'sheet-title', meta.title),
+    el('span', 'sheet-meta', `v${rev}${meta.session ? ` · ${meta.session}` : ''}`),
+  );
+  return head;
+}
+
+function readonlyText(boot, rev) {
+  if (boot.readonly) return `Revision v${rev} · Read-only`;
+  if (boot.meta.status === 'cancelled')
+    return 'Dismissed · Your answers were kept. Use Undo dismiss to keep working.';
+  return 'Submitted · Read-only';
+}
+
+/** One `{ segment, node }` for each piece of prose and each block, in order. */
+async function mountSegments(state, ctx) {
+  const entries = [];
+  for (const segment of ctx.boot.document.segments) {
+    const node =
+      segment.type === 'prose' ? await mountProse(segment, state, ctx) : mountBlock(segment.id, state, ctx);
+    if (node) entries.push({ segment, node });
+  }
+  return entries;
+}
+
+async function mountProse(segment, state, ctx) {
+  if (repeatsTitle(segment, ctx.boot.meta.title)) return null;
+  const prose = await renderMarkdown(segment.markdown, ctx.boot);
+  const node = mountAnnotations(segment, prose, state.model.annotations, ctx);
+  node.tabIndex = 0;
+  return node;
+}
+
+/** The sheet already shows the title, so the document's own copy of it is left out. */
+function repeatsTitle({ kind, markdown }, title) {
+  return kind === 'heading' && markdown.replace(/^#+\s*/, '').trim() === title;
+}
+
+function mountBlock(id, state, ctx) {
+  const block = ctx.boot.document.blocks.find((candidate) => candidate.id === id);
+  const mount = block && views[block.type]?.mount;
+  if (!mount) return null;
+  const node = mount(block, state.model.blocks[id], ctx);
+  node.dataset.blockId = id;
+  return node;
+}
+
+function generalNote(state, changed) {
+  const note = el('textarea', 'note-input general-note-input');
+  note.id = 'generalNote';
+  note.placeholder = 'Anything else the agent should know...';
+  note.rows = 3;
+  note.value = state.model.general_note;
+  note.disabled = state.readonly;
+  note.oninput = () => {
+    state.model.general_note = note.value;
+    changed();
+  };
+
+  const label = el('label', 'section-title', 'General note');
+  label.htmlFor = note.id;
+  const section = el('section', 'section general-note');
+  section.append(label, note);
+  return section;
+}
