@@ -10,10 +10,12 @@ import {
   arrivedReviewFlags,
   applyReviewFlags,
 } from './model.js';
-import { redrawDiagrams } from './diagrams.js';
-import { renderMarkdown, enhanceRich } from './markdown.js';
+import { redrawDiagrams } from './mermaid.js';
+import { renderMarkdown } from './markdown.js';
+import { enhanceRich } from './rich-content.js';
 import { views } from '../../blocks/views.js';
-import { applyAccent, mountAccentPicker } from './accent.js';
+import { applyAccent } from './accent.js';
+import { mountAccentPicker } from './accent-picker.js';
 import { mountAnnotations } from './annotations.js';
 
 const shortcut = (node, ...keys) => {

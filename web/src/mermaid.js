@@ -1,0 +1,99 @@
+import { loadEngine } from './engines.js';
+
+// What each panel was drawn from, so it can be drawn again.
+const drawings = new WeakMap();
+let lastId = 0;
+
+export async function drawMermaid(panel, source, boot) {
+  const mermaid = await loadEngine('mermaid', boot);
+  mermaid.initialize(pageConfig());
+  const { svg } = await mermaid.render(`qsheet-diagram-${++lastId}`, source);
+  panel.innerHTML = svg;
+  drawings.set(panel, { source, boot });
+}
+
+/** Mermaid bakes colors into its SVG, so a theme switch draws it again. Graphviz follows the theme through CSS. */
+export async function redrawDiagrams(root) {
+  for (const panel of root.querySelectorAll('.diagram.mermaid')) {
+    const drawing = drawings.get(panel);
+    if (!drawing) continue;
+    try {
+      await drawMermaid(panel, drawing.source, drawing.boot);
+    } catch {
+      /* keep the last good drawing */
+    }
+  }
+}
+
+/** The page's own colors and type, so Mermaid and Graphviz diagrams read as one set in either theme. */
+function pageConfig() {
+  const styles = getComputedStyle(document.documentElement);
+  const token = (name) => styles.getPropertyValue(`--${name}`).trim();
+  return {
+    startOnLoad: false,
+    securityLevel: 'strict',
+    theme: 'base',
+    fontSize: 13,
+    fontFamily: token('font-sans'),
+    themeVariables: themeVariables(token),
+    sequence: {
+      mirrorActors: false,
+      width: 96,
+      height: 36,
+      actorMargin: 32,
+      messageMargin: 30,
+      diagramMarginX: 4,
+      diagramMarginY: 4,
+      actorFontSize: 13,
+      messageFontSize: 12.5,
+      noteFontSize: 12.5,
+    },
+    flowchart: { nodeSpacing: 32, rankSpacing: 36, padding: 10 },
+  };
+}
+
+function themeVariables(token) {
+  const ink = token('ink');
+  const soft = token('ink-secondary');
+  const line = token('ink-muted');
+  const node = token('sheet');
+  const edge = token('border-strong');
+  const band = token('chrome-subtle');
+  return {
+    darkMode: document.documentElement.dataset.theme === 'dark',
+    fontSize: '13px',
+    background: token('sheet-subtle'),
+    primaryColor: node,
+    primaryTextColor: ink,
+    primaryBorderColor: edge,
+    secondaryColor: band,
+    secondaryTextColor: ink,
+    secondaryBorderColor: edge,
+    tertiaryColor: band,
+    tertiaryTextColor: ink,
+    tertiaryBorderColor: edge,
+    lineColor: line,
+    textColor: ink,
+    mainBkg: node,
+    nodeBorder: edge,
+    clusterBkg: band,
+    clusterBorder: edge,
+    titleColor: ink,
+    edgeLabelBackground: token('sheet-subtle'),
+    actorBkg: node,
+    actorBorder: edge,
+    actorTextColor: ink,
+    actorLineColor: edge,
+    signalColor: line,
+    signalTextColor: soft,
+    labelBoxBkgColor: band,
+    labelBoxBorderColor: edge,
+    labelTextColor: ink,
+    loopTextColor: soft,
+    noteBkgColor: token('accent-soft'),
+    noteBorderColor: token('accent-border'),
+    noteTextColor: ink,
+    activationBkgColor: band,
+    activationBorderColor: edge,
+  };
+}
