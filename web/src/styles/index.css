@@ -4411,3 +4411,14 @@ details summary {
 .is-readonly .triage-list .triage-row:not(.needs-review):nth-child(even of .triage-row:not([hidden])):hover {
   background: color-mix(in srgb, var(--ink) 3%, transparent);
 }
+
+/* A matrix among other blocks: the page scrolls, and the grid scrolls inside a height that leaves some of the page in view. */
+.sheet:not(.matrix-sheet) > .matrix-block {
+  flex: none;
+}
+.sheet:not(.matrix-sheet) .matrix-viewport {
+  flex: none;
+  max-height: clamp(320px, 72vh, 860px);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
