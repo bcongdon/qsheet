@@ -3,6 +3,7 @@
 // security.mjs has already checked the host, origin and token by the time a handler runs.
 import path from 'node:path';
 import { normalizeAccent } from '../core/accent.mjs';
+import { httpError } from '../core/errors.mjs';
 import { readConfig, writeConfig } from './config.mjs';
 import { readBody, sendFile, sendJSON } from './http.mjs';
 import { PACKAGE_ROOT, VERSION } from './package-info.mjs';
@@ -48,10 +49,10 @@ export function findRoute(method, pathname) {
   return null;
 }
 
-// Handlers get the running daemon ({ store, feed, basePath, safeHtml, ... }, see daemon.mjs) and the request:
-// { req, res, params, query }.
+// Handlers get the running daemon ({ store, feed, safeHtml, ... }, see daemon.mjs) and the request:
+// { req, res, params, query, basePath }.
 
-function showPage(daemon, { res, params, query }) {
+function showPage(daemon, { res, params, query, basePath }) {
   const canvas = params.id ? daemon.store.get(params.id, { rev: query.get('rev') || undefined }) : {};
   const nonce = res.qsheetNonce;
   const safeHtml = daemon.safeHtml || !!canvas.meta?.safeHtml;
@@ -61,13 +62,13 @@ function showPage(daemon, { res, params, query }) {
     mode: 'live',
     ...canvas,
     canvases: daemon.store.list({ status: 'all' }),
-    basePath: daemon.basePath,
+    basePath,
     accent: currentAccent(daemon.store.root),
     safeHtml,
     cspNonce: nonce,
   };
   res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
-  res.end(renderPage(boot, nonce, daemon.basePath));
+  res.end(renderPage(boot, nonce, basePath));
 }
 
 // Read per request, so a color set from the CLI shows on the next reload without a restart.
@@ -81,7 +82,10 @@ function currentAccent(root) {
 
 const CACHED = { 'Cache-Control': 'private, max-age=3600' };
 
+// Only for canvases published without copying their images. The rest of the folder is nobody's business.
 function serveSourceFile({ store }, { res, params }) {
+  if (!store.servesInPlace(params.id, `/c/${params.id}/files/${params.rest}`))
+    throw httpError(404, 'Not found');
   sendFile(res, store.get(params.id).meta.assetRoot, params.rest, CACHED);
 }
 

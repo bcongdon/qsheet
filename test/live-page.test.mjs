@@ -1,6 +1,8 @@
 // The page while things happen around it: other canvases arriving, saves failing, answers being reset mid-draw.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { browserFixture } from './browser-helper.mjs';
 
 const NEW_CANVAS = '---\ntitle: Just arrived\n---\nHello.\n';
@@ -56,5 +58,39 @@ test('resetting twice in a row leaves one sheet', { timeout: 60000 }, async (t) 
   await page.waitForFunction(() => document.querySelector('.diagram svg'));
   await page.waitForTimeout(500);
   assert.equal(await page.locator('.sheet').count(), 1);
+  assert.deepEqual(errors, []);
+});
+
+test(
+  'an archived canvas is read-only, also when it is archived while open',
+  { timeout: 60000 },
+  async (t) => {
+    const { page, store, c, errors } = await browserFixture(t);
+    assert.equal(await page.locator('.readonly-banner').count(), 0);
+    store.archive(c.meta.id);
+    await page.locator('.readonly-banner').waitFor();
+    const isReadOnly = async () => {
+      assert.equal(await page.locator('.readonly-banner').innerText(), 'Archived · Read-only');
+      assert.equal(await page.locator('.triage-row .seg-btn:not(:disabled)').count(), 0);
+      assert.equal(
+        await page.locator('.sticky-footer').getByRole('button', { name: 'Dismiss' }).isVisible(),
+        false,
+      );
+    };
+    await isReadOnly();
+    await page.reload();
+    await page.waitForFunction(() => window.__QSHEET_READY__ === true);
+    await isReadOnly();
+    assert.deepEqual(errors, []);
+  },
+);
+
+test('the Inbox opens with a canvas whose tags were saved as text', { timeout: 60000 }, async (t) => {
+  const { page, base, store, c, errors } = await browserFixture(t);
+  const file = path.join(store.dir(c.meta.id), 'meta.json');
+  fs.writeFileSync(file, JSON.stringify({ ...c.meta, tags: 'urgent,backend' }));
+  await page.goto(base + '/');
+  await page.getByRole('searchbox', { name: 'Filter canvases' }).fill('backend');
+  assert.equal(await page.locator('.inbox-entry').count(), 1);
   assert.deepEqual(errors, []);
 });

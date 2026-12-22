@@ -1,6 +1,7 @@
 import { arrivedReviewFlags, createModel, response } from './model.js';
 
-const ANSWERED = ['submitted', 'cancelled'];
+/** Statuses that take no more answers. */
+const CLOSED = ['submitted', 'cancelled', 'archived'];
 
 /**
  * Everything the parts of the page share. It is one plain object: read it when you need it rather than keeping
@@ -14,7 +15,7 @@ export function createPageState(boot, wire) {
     model,
     /** Which answers arrived flagged as changed by the agent; Reset keeps these flags rather than erasing them. */
     arrivedForReview: model ? arrivedReviewFlags(boot, model) : {},
-    readonly: !!boot.readonly || (boot.mode !== 'static' && ANSWERED.includes(boot.meta?.status)),
+    readonly: !!boot.readonly || (boot.mode !== 'static' && CLOSED.includes(boot.meta?.status)),
     /** The payload last submitted, or null if the answers have changed since. */
     submission: boot.submission || null,
     submitting: false,

@@ -34,6 +34,12 @@ function defaultTitle(document) {
   return heading?.markdown.replace(/^#+\s*/, '') || 'Untitled';
 }
 
+/** Tags as a list. `--tags` gives them as text with commas, and so may an author. */
+function tagList(tags) {
+  const list = typeof tags === 'string' ? tags.split(',') : [tags ?? []].flat();
+  return list.map((tag) => String(tag).trim()).filter(Boolean);
+}
+
 const now = () => new Date().toISOString();
 const revisionOf = (name) => Number(name.match(/^v(\d+)-/)[1]);
 
@@ -60,7 +66,7 @@ export class Store {
       slug: frontmatter.id,
       title: options.title || frontmatter.title || defaultTitle(document),
       session: options.session ?? frontmatter.session,
-      harness: frontmatter.harness,
+      harness: options.harness ?? frontmatter.harness,
       ...inboxSummary(document, options),
       mode: options.mode || frontmatter.mode || 'interactive',
       cwd: process.cwd(),
@@ -68,7 +74,7 @@ export class Store {
       currentRev: 1,
       assetRoot: images.assetRoot,
       copyAssets: images.copyAssets,
-      tags: options.tags || frontmatter.tags || [],
+      tags: tagList(options.tags ?? frontmatter.tags),
       safeHtml: options.safeHtml ?? process.env.QSHEET_SAFE_HTML === '1',
       createdAt,
       updatedAt: createdAt,
@@ -117,6 +123,7 @@ export class Store {
       const value = options[key] ?? document.frontmatter[key];
       if (value !== undefined) meta[key] = value;
     }
+    meta.tags = tagList(meta.tags);
     // Written last: this is what makes the new revision current.
     atomicWrite(path.join(dir, 'meta.json'), meta);
     return this.get(id);
@@ -160,8 +167,24 @@ export class Store {
       .sort((a, b) => pendingFirst(a) - pendingFirst(b) || b.updatedAt.localeCompare(a.updatedAt));
   }
 
-  saveDraft(id, draft) {
+  /**
+   * Whether any revision shows the file at this URL path from where it is, rather than from a copy. Old revisions stay
+   * readable, so their images count too.
+   */
+  servesInPlace(id, pathname) {
     const { currentRev } = this.get(id).meta;
+    for (let revision = 1; revision <= currentRev; revision++) {
+      const imageURLs = readJSON(path.join(this.dir(id), `revisions/v${revision}.assets.json`), {});
+      // Browsers tidy `./` away before asking.
+      if (Object.values(imageURLs).some((url) => new URL(url, 'http://qsheet.local').pathname === pathname))
+        return true;
+    }
+    return false;
+  }
+
+  saveDraft(id, draft) {
+    const { currentRev, status } = this.get(id).meta;
+    refuseArchived(status);
     if (draft.rev !== undefined && Number(draft.rev) !== currentRev)
       throw httpError(409, 'Revision changed; reload before saving');
     const saved = { ...draft, rev: currentRev, updatedAt: now() };
@@ -186,6 +209,7 @@ export class Store {
 
   submit(id, payload) {
     const canvas = this.get(id);
+    refuseArchived(canvas.meta.status);
     const submittedAt = now();
     const submission = acceptSubmission(canvas, payload, submittedAt);
     const timestamp = submittedAt.replace(/[-:.]/g, '');
@@ -213,6 +237,11 @@ export class Store {
     atomicWrite(path.join(this.dir(id), 'meta.json'), changed);
     return changed;
   }
+}
+
+function refuseArchived(status) {
+  if (status === 'archived')
+    throw httpError(409, 'This canvas is archived; a new revision makes it pending again');
 }
 
 /** A revision looks for images where the last one did, unless told otherwise. */

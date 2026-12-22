@@ -60,7 +60,7 @@ function readonlyText(boot, rev) {
   if (boot.readonly) return `Revision v${rev} · Read-only`;
   if (boot.meta.status === 'cancelled')
     return 'Dismissed · Your answers were kept. Use Undo dismiss to keep working.';
-  return 'Submitted · Read-only';
+  return boot.meta.status === 'archived' ? 'Archived · Read-only' : 'Submitted · Read-only';
 }
 
 /** One `{ segment, node }` for each piece of prose and each block, in order. */

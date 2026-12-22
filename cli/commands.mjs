@@ -145,7 +145,7 @@ function archive({ args: [id], store }) {
   console.log(`Archived ${id}`);
 }
 
-/** Planned in SPEC.md, so it gets a better answer than "Unknown command". */
+/** Not built, as docs/reference.md says, so it gets a better answer than "Unknown command". */
 function render() {
   throw new Error('qsheet render (a standalone HTML file) is not available yet. Use qsheet create instead.');
 }
@@ -154,7 +154,7 @@ async function serve({ options, config }) {
   if (options.status) return printDaemonStatus(config);
   if (options.stop) return stopDaemon(config);
   if (options.foreground) {
-    await startDaemon(config);
+    await startDaemon({ ...config, publicUrl: config.fixedPublicUrl });
     return;
   }
   await ensureDaemon(config);

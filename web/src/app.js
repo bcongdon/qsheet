@@ -116,6 +116,11 @@ async function onServerEvent({ event, id, rev }) {
   // The page may have opened on this revision just before its event arrived.
   if (event === 'canvas.updated' && id === boot.meta?.id && rev > boot.meta.currentRev)
     saving.setStatus(`Revision v${rev} available`);
+  if (event === 'canvas.archived' && id === boot.meta?.id) {
+    boot.meta.status = 'archived';
+    state.readonly = true;
+    await showCanvas();
+  }
   if (!event.startsWith('canvas.')) return;
   try {
     await refreshCanvases();

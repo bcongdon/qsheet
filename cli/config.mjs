@@ -19,10 +19,12 @@ export const localURL = (port) => `http://127.0.0.1:${port}`;
 
 export const authHeaders = (token) => (token ? { Authorization: `Bearer ${token}` } : {});
 
-function resolvePublicURL(configured, port) {
+/** The public URL a setting stands for, or undefined if it's unset or `auto` finds nothing. */
+export function resolvePublicURL(configured, port) {
   const url = configured === 'auto' ? servedURL(port) : configured;
-  if (url && !/^https?:$/.test(new URL(url).protocol)) throw new Error('publicUrl must be an HTTP(S) URL');
-  return (url || localURL(port)).replace(/\/$/, '');
+  if (!url) return undefined;
+  if (!/^https?:$/.test(new URL(url).protocol)) throw new Error('publicUrl must be an HTTP(S) URL');
+  return url.replace(/\/$/, '');
 }
 
 export function settings(options = {}) {
@@ -32,11 +34,15 @@ export function settings(options = {}) {
   const port = Number(options.port || env.QSHEET_PORT || config.port || 4242);
   if (!Number.isInteger(port) || port < 1 || port > 65535)
     throw new Error('Port must be between 1 and 65535');
-  const publicUrl = options.publicUrl || options['public-url'] || env.QSHEET_PUBLIC_URL || config.publicUrl;
+  const givenUrl = options.publicUrl || options['public-url'] || env.QSHEET_PUBLIC_URL;
+  const fixedPublicUrl = resolvePublicURL(givenUrl, port);
   return {
     store,
     port,
-    publicUrl: resolvePublicURL(publicUrl, port),
+    publicUrl:
+      fixedPublicUrl ?? resolvePublicURL(givenUrl ? undefined : config.publicUrl, port) ?? localURL(port),
+    /** Only what a flag or the environment gave. A server follows `config.json` for the rest while it runs. */
+    fixedPublicUrl,
     token: options['auth-token'] || env.QSHEET_TOKEN || config.token,
     safeHtml: Boolean(options['safe-html'] || env.QSHEET_SAFE_HTML === '1' || config.safeHtml),
   };

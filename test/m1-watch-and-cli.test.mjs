@@ -150,6 +150,24 @@ test('render says it is not available yet, and the help leaves it out', () => {
   assert.doesNotMatch(qsheet('--help').stdout, /render/);
 });
 
+test('--tags is a list and --harness is kept, on create and on update', () => {
+  const dir = tempDir();
+  const file = path.join(dir, 'review.md');
+  fs.writeFileSync(file, page.replace('title: Review', 'title: Review\ntags: single\nharness: codex'));
+  const meta = (...args) => {
+    const flags = ['--no-serve', '--json', '--store', dir];
+    const { stdout, stderr } = spawnSync(process.execPath, [bin, ...args, ...flags], { encoding: 'utf8' });
+    assert.equal(stderr, '');
+    return new Store(dir).get(JSON.parse(stdout).id).meta;
+  };
+  const plain = meta('create', file);
+  assert.deepEqual([plain.tags, plain.harness], [['single'], 'codex']);
+  const created = meta('create', file, '--tags', 'a, b', '--harness', 'claude');
+  assert.deepEqual([created.tags, created.harness], [['a', 'b'], 'claude']);
+  const updated = meta('update', created.id, file, '--tags', 'c', '--harness', 'other');
+  assert.deepEqual([updated.tags, updated.harness], [['c'], 'other']);
+});
+
 test('CLI validates then creates without daemon and reads delta summary', () => {
   const dir = tempDir();
   const file = path.join(dir, 'review.md');
