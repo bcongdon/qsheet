@@ -1,0 +1,7 @@
+dist/
+cli/vendor/
+web/node_modules/
+web/pnpm-lock.yaml
+spec-assets/
+examples/
+*.md

@@ -15,5 +15,11 @@
     "mermaid": "11.12.2",
     "playwright-core": "1.57.0",
     "prismjs": "1.30.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "eslint": "10.17.0",
+    "globals": "17.15.0",
+    "prettier": "3.10.3"
   }
 }

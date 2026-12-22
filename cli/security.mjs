@@ -10,7 +10,10 @@ export function securityHeaders(res, { safeHtml = false, nonce } = {}) {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'no-referrer');
   res.setHeader('X-Frame-Options', 'SAMEORIGIN');
-  res.setHeader('Content-Security-Policy', `default-src 'none'; script-src 'self' ${safeHtml ? `'nonce-${nonce}' 'wasm-unsafe-eval'` : "'unsafe-inline' 'wasm-unsafe-eval'"}; style-src 'self' 'unsafe-inline'; connect-src 'self'; font-src 'self' data:; img-src 'self' data: blob:; frame-src 'self' about:; media-src 'self' data: blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'`);
+  res.setHeader(
+    'Content-Security-Policy',
+    `default-src 'none'; script-src 'self' ${safeHtml ? `'nonce-${nonce}' 'wasm-unsafe-eval'` : "'unsafe-inline' 'wasm-unsafe-eval'"}; style-src 'self' 'unsafe-inline'; connect-src 'self'; font-src 'self' data:; img-src 'self' data: blob:; frame-src 'self' about:; media-src 'self' data: blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'`,
+  );
 }
 
 /** Apply to every request, before routing or reading any body. Returns false after response. */
@@ -33,12 +36,21 @@ export function securityGate(req, res, { port, publicUrl, token, safeHtml = fals
   };
   if (!hosts.has(req.headers.host)) return deny('Host is not allowed');
   if (['POST', 'PUT', 'DELETE'].includes(req.method)) {
-    if (req.headers['x-qsheet-request'] !== '1' || req.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json') return deny('Mutations require X-Qsheet-Request: 1 and Content-Type: application/json');
+    if (
+      req.headers['x-qsheet-request'] !== '1' ||
+      req.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json'
+    )
+      return deny('Mutations require X-Qsheet-Request: 1 and Content-Type: application/json');
     if (req.headers.origin && !origins.has(req.headers.origin)) return deny('Origin is not allowed');
-    if (req.headers['sec-fetch-site'] && !['same-origin', 'none'].includes(req.headers['sec-fetch-site'])) return deny('Sec-Fetch-Site is not allowed');
+    if (req.headers['sec-fetch-site'] && !['same-origin', 'none'].includes(req.headers['sec-fetch-site']))
+      return deny('Sec-Fetch-Site is not allowed');
   }
   let url;
-  try { url = new URL(req.url, `http://${req.headers.host}`); } catch { return deny('Invalid URL'); }
+  try {
+    url = new URL(req.url, `http://${req.headers.host}`);
+  } catch {
+    return deny('Invalid URL');
+  }
   if (token) {
     const candidate = url.searchParams.get('t');
     if (candidate !== null) {
@@ -52,16 +64,22 @@ export function securityGate(req, res, { port, publicUrl, token, safeHtml = fals
       res.writeHead(302, {
         'Set-Cookie': `qsheet_auth=${encodeURIComponent(token)}; Path=${base || '/'}; HttpOnly; SameSite=Lax${secure ? '; Secure' : ''}`,
         Location: redirect + url.search,
-        'Cache-Control': 'no-store'
+        'Cache-Control': 'no-store',
       });
       res.end();
       return false;
     }
-    const cookie = req.headers.cookie?.split(';').map(v => v.trim()).find(v => v.startsWith('qsheet_auth='));
+    const cookie = req.headers.cookie
+      ?.split(';')
+      .map((v) => v.trim())
+      .find((v) => v.startsWith('qsheet_auth='));
     let cookieToken = '';
-    try { cookieToken = decodeURIComponent(cookie?.slice('qsheet_auth='.length) || ''); } catch {}
+    try {
+      cookieToken = decodeURIComponent(cookie?.slice('qsheet_auth='.length) || '');
+    } catch {}
     const bearer = req.headers.authorization?.startsWith('Bearer ') ? req.headers.authorization.slice(7) : '';
-    if (!constantEqual(cookieToken, token) && !constantEqual(bearer, token)) return deny('Authentication required', 401);
+    if (!constantEqual(cookieToken, token) && !constantEqual(bearer, token))
+      return deny('Authentication required', 401);
   }
   return true;
 }
