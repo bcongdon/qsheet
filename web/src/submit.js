@@ -82,5 +82,5 @@ function showMissingField(workspace, blockId) {
   if (!block) return;
   block.classList.add('missing-field');
   block.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  (block.querySelector('input,button,textarea') || block).focus();
+  (block.querySelector(':is(input,button,textarea):not(:disabled)') || block).focus();
 }

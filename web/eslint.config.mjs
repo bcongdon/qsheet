@@ -14,12 +14,12 @@ export default [
   js.configs.recommended,
   { rules: strict },
   {
-    files: ['bin/**', 'cli/**', 'scripts/**', 'test/**', 'web/*.mjs'],
+    files: ['bin/**', 'cli/**', 'scripts/**', 'test/**', 'blocks/*/*.test.mjs', 'web/*.mjs'],
     languageOptions: { globals: globals.node },
   },
   // Browser tests and the snapshot tool pass functions into the page.
   {
-    files: ['test/**', 'scripts/ui-snapshot.mjs'],
+    files: ['test/**', 'blocks/*/*.test.mjs', 'scripts/ui-snapshot.mjs'],
     languageOptions: { globals: { ...globals.browser, ...globals.node } },
   },
   {

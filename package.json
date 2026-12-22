@@ -26,7 +26,7 @@
     "build": "pnpm --dir web build",
     "format": "web/node_modules/.bin/prettier --write .",
     "lint": "web/node_modules/.bin/prettier --check . && web/node_modules/.bin/eslint -c web/eslint.config.mjs .",
-    "test": "node --test test/*.test.mjs",
+    "test": "node --test 'test/*.test.mjs' 'blocks/*/*.test.mjs'",
     "check": "npm run lint && npm run build && npm test",
     "prepack": "pnpm --dir web build"
   },

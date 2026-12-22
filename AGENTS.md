@@ -46,7 +46,7 @@ npm run check         # lint, build and every test. Run it before you say someth
 ## Look
 
 - Quiet app, loud bird: warm grays, navy text, one muted accent. The quail (`web/src/art/`) appears only in the sidebar, the empty Inbox, the submitted banner and a page that failed to load.
-- Sentence case, native accessible controls, small keycaps for shortcuts. No uppercase, serif headings, numbered rows, badges, pills, cards around everything, or colored bars down the left of things.
+- Sentence case, native accessible controls, small keycaps for shortcuts. No uppercase, serif headings, decorative numbering, badges, pills, cards around everything, or colored bars down the left of things.
 - Status goes in the gutter: a dot when the user changed something, an amber `~` when the agent did.
 - Nothing moves when you pick, open or type. New controls take space that was already there.
 - On a read-only page, nothing reacts to hover unless it still works.

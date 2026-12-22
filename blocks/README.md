@@ -17,7 +17,9 @@ blocks/
 1. Copy the folder closest to what you want. `choice/` is the smallest.
 2. Change `type` in `schema.mjs`. That is the name authors write: `` ```qsheet:<type> ``.
 3. Add it to `schemas.mjs` and `views.js`. The second lists its view and its `style.css`.
-4. `npm run check`. `test/m1-block-schemas.test.mjs` checks every type in `schemas.mjs` against the contract below, starting with yours.
+4. Test it in the same folder: `choice/choice.test.mjs` shows how, with a page written in the test. `test/m1-block-schemas.test.mjs` already checks every type against the contract below.
+5. Tell authors about it: a section in `docs/pages.md`, a short one in `skills/qsheet/SKILL.md` so agents use it, and an example in `examples/every-state.md`.
+6. `npm run check`, then commit `dist/` with the rest.
 
 To remove a type, delete its folder and those lines.
 
@@ -29,7 +31,7 @@ The default export is `defineBlock({ ... })` from `core/block.mjs`. `type`, `exa
 |---|---|
 | `type` | The name after `qsheet:`. |
 | `example` | The body of a small valid block. Tests use it; so can people reading the file. |
-| `validate(block, check)` | Checks the author's YAML and fills in defaults, changing `block` in place. Report problems with the `check` helpers (`core/check.mjs`), which add the line number and the fix. `id` and true/false flags are already checked. |
+| `validate(block, check)` | Checks the author's YAML and fills in defaults, changing `block` in place. Report problems with the `check` helpers (`core/check.mjs`), which add the line number and the fix. `id` and true/false flags are already checked. `check.defaultWithin` only checks that each value is allowed, not that a list is complete or free of repeats. |
 | `initialAnswer(block)` | The answer before the user touches anything. Build fields with `answerField(value, default)` so attribution works. `type` is added for you. |
 | `rawBody` | Optional. The field that receives the text below a `---` line, such as `'default'` for drafts. |
 | `isValidValue(block, value)` | Whether a value is one this block could produce. Used on submitted answers, and to decide if an old one survives a revision. `null` means unanswered and is always valid. By default, any JSON up to 64 KB. `isPick` covers choosing from a list. |
@@ -49,7 +51,7 @@ Export `mount(block, answer, ctx)` and return an element. It's called once; afte
 
 - `ctx.readonly`: draw it, but accept no input.
 - `ctx.boot`: the page's data: `meta`, `document`, `rev`, `basePath`.
-- `ctx.review`: which answers arrived flagged by a revision, so a reset can restore the flag.
+- `ctx.review[block.id]`: `true` if this answer arrived flagged by a revision, or `{ rows: { [part id]: true } }` for blocks with `reviewedParts`. The page's own Reset draws every block again from fresh answers. A Reset button inside a block has to put back `initialAnswer`'s fields and this flag itself; see `triage/filters.js`.
 
 Export `prepare(boot)` too if something asynchronous has to happen before the first draw.
 
@@ -63,9 +65,11 @@ Use what's already there so a new block looks and behaves like the others:
 |---|---|
 | `web/src/dom.js` | `el`, `button` |
 | `web/src/answer-ui.js` | `blockSection`: the outer element. `pickOption` and `syncOption`: record a click on an option, and show how it stands. `textField`: a labelled one-line field. `reviewHint`: "Changed in this revision". `notAShortcut`: whether to ignore a key press. |
-| `core/answers.mjs` | `setAnswer`, for answers that aren't a pick from options. Also set `answer.needs_review = false`; `pickOption` does both. |
+| `core/answers.mjs` | `setAnswer`, for answers that aren't a pick from options. Also set `answer.needs_review = false`; `pickOption` does both. `isModified`: whether to show the "you changed this" mark. |
 | `web/src/markdown.js` | `renderInline`, `renderMarkdown` |
 | `web/src/styles/tokens.css` | Color tokens |
+
+If the question is required and unanswered on submit, the page focuses the block's first enabled `input`, `button` or `textarea`.
 
 There is no unmount. A listener on `document` or `window` has to remove itself once `section.isConnected` is false.
 

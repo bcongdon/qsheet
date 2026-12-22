@@ -8,6 +8,9 @@ test(
   async (t) => {
     const { page, base, canvases, errors } = await browserFixture(t, { example: 'kitchen-sink.md' });
     const width = () => page.locator('.rail').evaluate((rail) => rail.getBoundingClientRect().width);
+    // The page hears about a new window size a moment after the call returns.
+    const waitForWidth = (expected) =>
+      page.waitForFunction((n) => document.querySelector('.rail').offsetWidth === n, expected);
     const edge = page.getByRole('separator', { name: 'Sidebar width' });
     const reload = async () => {
       await page.reload();
@@ -42,11 +45,12 @@ test(
 
     // A smaller window limits it for now, without forgetting the choice.
     await page.setViewportSize({ width: 1090, height: 800 });
-    await page.waitForFunction(() => document.querySelector('.rail').offsetWidth === 504);
+    await waitForWidth(504);
     await page.setViewportSize({ width: 900, height: 800 });
+    await waitForWidth(272);
     assert.equal(await edge.isVisible(), false);
     await page.setViewportSize({ width: 1440, height: 900 });
-    assert.equal(await width(), 504);
+    await waitForWidth(504);
 
     await edge.dblclick();
     assert.equal(await width(), 272);
