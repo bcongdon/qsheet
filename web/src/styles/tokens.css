@@ -1,0 +1,116 @@
+/*
+ * Every custom property the page uses: colors for both themes, fonts and shared sizes.
+ * accent.js overrides the accent group at runtime when the user picks another color, so keep those names.
+ * diagrams.js reads the plain colors for Mermaid, which only understands literal values.
+ */
+:root {
+  /* Surfaces: chrome is the frame around the page, sheet is the page. */
+  --chrome: #f3f4f6;
+  --chrome-subtle: #e9ecf0;
+  --chrome-hover: #e3e7ec;
+  --sheet: #ffffff;
+  --sheet-subtle: #f8f9fb;
+
+  --ink: #15191f;
+  --ink-secondary: #57606a;
+  --ink-muted: #6e7782;
+  --border: #dde1e6;
+  --border-subtle: #eaedf1;
+  --border-strong: #c6cdd5;
+
+  /* Accent: the reviewer's own picks, links and the primary button. */
+  --accent: #0f766e;
+  --accent-hover: #0c625b;
+  --accent-text: #0f766e;
+  --accent-ink-on: #ffffff;
+  --accent-soft: #e7f4f2;
+  --accent-border: #9bd2cb;
+  --focus-ring: rgba(15, 118, 110, 0.28);
+  /* Set by accent.js, unused here. Write --accent or --accent-text instead. */
+  --teal: var(--accent);
+  --dot-pending: var(--accent-text);
+
+  /* Neutral selection: something chosen, but not by the reviewer. */
+  --ai-fill: #e9eef3;
+  --ai-ink: #1d2939;
+  --ai-border: #ccd5df;
+  /* Drawn from the ink so they read in both themes; the chrome greys nearly match the dark sheet. */
+  --fill-neutral: color-mix(in srgb, var(--ink) 9%, transparent);
+  --fill-neutral-hover: color-mix(in srgb, var(--ink) 6%, transparent);
+
+  --note-bg: #f1f5f9;
+  --note-border: #475569;
+  --note-ink: #334155;
+  --warn-bg: #fffbeb;
+  --warn-border: #d97706;
+  --warn-ink: #92400e;
+  --caution-bg: #fef2f2;
+  --caution-border: #dc2626;
+  --caution-ink: #991b1b;
+  --danger-ink: #b91c1c;
+  --ok-ink: #15803d;
+  --diff-add-bg: #ecfdf5;
+  --diff-del-bg: #fef2f2;
+
+  /* What dims the page: behind the drawer and the floating sidebar, the reset dialog, and the lightbox. */
+  --scrim: rgba(15, 18, 22, 0.32);
+  --dialog-backdrop: rgba(15, 23, 42, 0.35);
+  --modal-backdrop: rgba(15, 18, 22, 0.68);
+  /* The note button drawn over a screenshot. */
+  --shot-button: rgba(21, 25, 31, 0.78);
+  --shadow-sheet: 0 1px 2px rgba(21, 25, 31, 0.04);
+  --shadow-modal: 0 20px 48px rgba(15, 18, 22, 0.26);
+
+  --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace;
+
+  --rail-width: 272px;
+  --drawer-width: 380px;
+  /* The widest a line of prose, a question or a note may run. */
+  --measure: 82ch;
+  /* How far a table's rules, stripes and gutter marks reach past the text edge. compact.css sets it to 0. */
+  --bleed: 16px;
+}
+[data-theme='dark'] {
+  --chrome: #0f1216;
+  --chrome-subtle: #161b22;
+  --chrome-hover: #1e242d;
+  --sheet: #161a20;
+  --sheet-subtle: #1c2129;
+
+  --ink: #e6eaf0;
+  --ink-secondary: #9aa3ae;
+  --ink-muted: #7d8793;
+  --border: #272e38;
+  --border-subtle: #1f252e;
+  --border-strong: #374150;
+
+  --accent: #14b8a6;
+  --accent-hover: #2dd4bf;
+  --accent-text: #2dd4bf;
+  --accent-ink-on: #061816;
+  --accent-soft: #102a28;
+  --accent-border: #1d5751;
+  --focus-ring: rgba(45, 212, 191, 0.3);
+
+  --ai-fill: #232a35;
+  --ai-ink: #dce4ee;
+  --ai-border: #364152;
+
+  --note-bg: #18202c;
+  --note-border: #64748b;
+  --note-ink: #cbd5e1;
+  --warn-bg: #231c10;
+  --warn-ink: #f0c06d;
+  --caution-bg: #261416;
+  --caution-border: #ef4444;
+  --caution-ink: #fca5a5;
+  --danger-ink: #f87171;
+  --ok-ink: #4ade80;
+  --diff-add-bg: #0f241b;
+  --diff-del-bg: #281417;
+
+  --modal-backdrop: rgba(5, 7, 10, 0.78);
+  --shadow-sheet: 0 1px 2px rgba(0, 0, 0, 0.28);
+  --shadow-modal: 0 24px 56px rgba(0, 0, 0, 0.55);
+}

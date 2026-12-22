@@ -1,0 +1,514 @@
+/*
+ * The frame around the page: sidebar, top bar, scroll area, footer, payload drawer, reset dialog.
+ * Below 1080px the sidebar floats over the page instead of sitting beside it (app.js uses the same width).
+ */
+.app-shell {
+  display: flex;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+}
+.main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+
+/* Sidebar */
+.rail {
+  display: flex;
+  flex-direction: column;
+  width: var(--rail-width);
+  min-width: var(--rail-width);
+  border-right: 1px solid var(--border);
+  background: var(--chrome);
+  overflow: hidden;
+}
+.rail-collapsed .rail {
+  width: 0;
+  min-width: 0;
+  border: 0;
+  visibility: hidden;
+}
+.rail-head,
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-shrink: 0;
+  height: 44px;
+  border-bottom: 1px solid var(--border);
+}
+.rail-head {
+  padding: 0 12px;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.brand-mark {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 4px;
+  background: var(--ink);
+  color: var(--sheet);
+}
+[data-theme='dark'] .brand-mark {
+  background: var(--accent);
+  color: var(--accent-ink-on);
+}
+.brand-mark svg {
+  width: 13px;
+  height: 13px;
+}
+/* The tabs, "All canvases" and the item titles share one text edge, 18px in. */
+.rail-filters {
+  display: grid;
+  gap: 6px;
+  padding: 14px 18px 6px;
+}
+.segmented-rail {
+  display: flex;
+  gap: 16px;
+  border-radius: 6px;
+}
+/* Underlined tabs, also used by the Inbox. */
+.segmented-rail button,
+.inbox-tab {
+  flex: none;
+  padding: 4px 0;
+  color: var(--ink-secondary);
+  font-size: 13px;
+}
+:is(.segmented-rail button, .inbox-tab):hover {
+  color: var(--ink);
+}
+:is(.segmented-rail button, .inbox-tab).active {
+  color: var(--ink);
+  box-shadow: inset 0 -2px var(--accent-text);
+}
+.rail-queue-link {
+  padding: 5px 0;
+  color: var(--ink-secondary);
+  text-align: left;
+}
+.rail-list {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 6px 8px;
+  overflow: auto;
+}
+.rail-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 7px 10px;
+  border-radius: 6px;
+}
+.rail-item:hover {
+  background: color-mix(in srgb, var(--chrome-subtle) 60%, transparent);
+}
+.rail-item.active {
+  background: var(--chrome-subtle);
+}
+.rail-item-top {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.rail-item-title {
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rail-item-meta {
+  display: block;
+  overflow: hidden;
+  color: var(--ink-secondary);
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Under the title, not under the status dot. */
+.rail-item-top:has(.status-dot) + .rail-item-meta {
+  padding-left: 13px;
+}
+.rail-empty {
+  padding: 7px 10px;
+}
+.status-dot {
+  display: inline-block;
+  flex-shrink: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ink-muted);
+}
+.status-dot.pending {
+  background: var(--accent);
+}
+@media (max-width: 1079px) {
+  .rail {
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 60;
+    box-shadow: var(--shadow-modal);
+  }
+  /* The page behind the open sidebar is dimmed; tapping it closes the sidebar. */
+  .app-shell:not(.rail-collapsed) > .main::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    background: var(--scrim);
+  }
+}
+
+/* Top bar */
+.topbar {
+  padding: 0 16px;
+  background: var(--sheet);
+}
+.topbar-left,
+.topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.topbar-left {
+  min-width: 0;
+}
+.topbar-right {
+  flex-shrink: 0;
+}
+.breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--ink-secondary);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.breadcrumb-current {
+  overflow: hidden;
+  color: var(--ink);
+  font-weight: 500;
+  text-overflow: ellipsis;
+}
+@media (max-width: 1079px) {
+  .topbar {
+    padding: 0 10px;
+  }
+  .breadcrumb {
+    overflow: hidden;
+  }
+}
+@media (max-width: 650px) {
+  .topbar-right {
+    gap: 3px;
+  }
+  .breadcrumb-current {
+    max-width: 150px;
+  }
+}
+
+/* Accent picker */
+.accent-picker {
+  display: flex;
+}
+.accent-picker + .theme-toggle {
+  margin-left: -4px;
+}
+.accent-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.accent-panel {
+  position: fixed;
+  inset: 48px 12px auto auto;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--sheet);
+  color: var(--ink);
+  box-shadow: var(--shadow-modal);
+}
+.accent-swatches {
+  display: flex;
+  gap: 4px;
+}
+.accent-swatch {
+  width: 26px;
+  height: 26px;
+  padding: 4px;
+  border-radius: 50%;
+}
+.accent-swatch[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 2px var(--ink-secondary);
+}
+/* accent.js sets both colors on each swatch: what that accent becomes in each theme. */
+.accent-swatch::before {
+  content: '';
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: var(--swatch-light);
+}
+[data-theme='dark'] .accent-swatch::before {
+  background: var(--swatch-dark);
+}
+.accent-custom-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  color: var(--ink-secondary);
+  font-size: 13px;
+  cursor: pointer;
+}
+.accent-custom {
+  width: 26px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.accent-status {
+  max-width: 240px;
+  margin-top: 8px;
+  color: var(--danger-ink);
+  font-size: 12px;
+}
+
+/* Scroll area. Sticky offsets start inside its padding, so sticky heads subtract --scroll-pad-top to reach the edge. */
+.workspace-scroll {
+  --scroll-pad-top: 16px;
+  flex: 1;
+  min-height: 0;
+  padding: var(--scroll-pad-top) 36px 24px;
+  background: var(--sheet);
+  overflow: auto;
+}
+@media (max-width: 1079px) {
+  .workspace-scroll {
+    --scroll-pad-top: 12px;
+    padding: 12px;
+  }
+}
+/* A full-width gallery scrolls inside itself, so the page around it doesn't. */
+.matrix-scroll {
+  --scroll-pad-top: 0px;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  background: none;
+  overflow: hidden;
+}
+
+/* Footer: one primary action; the others step back. */
+.sticky-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-shrink: 0;
+  min-height: 48px;
+  padding: 8px 20px;
+  border-top: 1px solid var(--border);
+  background: var(--sheet);
+}
+.sticky-footer .btn-quiet {
+  border-color: transparent;
+  background: transparent;
+}
+.sticky-footer .btn-quiet:hover {
+  background: var(--chrome-subtle);
+}
+.footer-status {
+  color: var(--ink-secondary);
+  font-size: 12.5px;
+}
+.footer-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+@media (max-width: 1079px) {
+  .sticky-footer {
+    flex-wrap: wrap;
+    padding: 8px 12px;
+  }
+  .footer-actions {
+    gap: 5px;
+  }
+}
+@media (max-width: 650px) {
+  .footer-status {
+    width: 100%;
+    font-size: 11px;
+  }
+  .footer-actions {
+    flex-wrap: wrap;
+  }
+}
+
+/* Banners */
+.readonly-banner,
+.error-banner {
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--sheet-subtle);
+  color: var(--ink-secondary);
+  font-size: 12px;
+}
+.error-banner {
+  background: var(--caution-bg);
+  color: var(--danger-ink);
+}
+
+/* Payload drawer */
+.drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: none;
+  justify-content: flex-end;
+  background: var(--scrim);
+}
+.drawer-backdrop.open {
+  display: flex;
+}
+.drawer-panel {
+  display: flex;
+  flex-direction: column;
+  width: min(var(--drawer-width), 92vw);
+  height: 100vh;
+  border-left: 1px solid var(--border);
+  background: var(--sheet);
+  box-shadow: var(--shadow-modal);
+}
+.drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 46px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--border);
+}
+.drawer-title {
+  font-size: 13px;
+  font-weight: 600;
+}
+.drawer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  padding: 10px;
+}
+.drawer-body {
+  flex: 1;
+  padding: 14px;
+  background: var(--sheet-subtle);
+  overflow: auto;
+}
+.json-pre {
+  font: 11.5px/1.55 var(--font-mono);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+/* Copy: the sheets give way to a tick that draws itself. Both labels share one cell, so the button never resizes. */
+.copy-label {
+  display: grid;
+  text-align: left;
+}
+.copy-label > span {
+  grid-area: 1/1;
+  transition: opacity 0.15s;
+}
+.copy-label > span:last-child {
+  opacity: 0;
+}
+.is-copied .copy-label > span:first-child {
+  opacity: 0;
+}
+.is-copied .copy-label > span:last-child {
+  opacity: 1;
+}
+.copy-sheets {
+  transform-origin: center;
+  transition:
+    opacity 0.12s,
+    transform 0.15s;
+}
+.is-copied .copy-sheets {
+  opacity: 0;
+  transform: scale(0.8);
+}
+.copy-tick {
+  stroke: var(--accent-text);
+  stroke-width: 1.8;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  opacity: 0;
+}
+.is-copied .copy-tick {
+  opacity: 1;
+  stroke-dashoffset: 0;
+  transition: stroke-dashoffset 0.22s ease-out 0.06s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .copy-label > span,
+  .copy-sheets,
+  .is-copied .copy-tick {
+    transition: none;
+  }
+}
+
+/* Reset dialog */
+.confirm-dialog {
+  max-width: 380px;
+  padding: 18px 20px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--sheet);
+  color: var(--ink);
+  box-shadow: var(--shadow-sheet);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.confirm-dialog::backdrop {
+  background: var(--dialog-backdrop);
+}
+.confirm-dialog h2 {
+  margin-bottom: 6px;
+  font-size: 15px;
+}
+.confirm-dialog p {
+  color: var(--ink-secondary);
+}
+.confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}

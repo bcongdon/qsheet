@@ -1,0 +1,734 @@
+/*
+ * Images to compare. Without rows it is a row of cards in the page; with rows it is a full-width table of screenshots
+ * (.matrix-block) that fills the window. Both open the lightbox. The rest of the page around a full-width gallery is
+ * restyled in web/src/styles/compact.css.
+ */
+
+/* Title and controls */
+.matrix-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-shrink: 0;
+  padding: 0 0 4px;
+}
+.matrix-toolbar-left {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+.matrix-heading {
+  color: var(--ink);
+  font-size: 17px;
+  line-height: 1.4;
+  letter-spacing: -0.01em;
+}
+.matrix-sheet .matrix-toolbar {
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--sheet);
+}
+.matrix-sheet .matrix-heading {
+  font-size: 14px;
+  line-height: 1.35;
+}
+.matrix-sub {
+  color: var(--ink-secondary);
+  font-size: 12px;
+}
+.matrix-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.size-seg {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--chrome-subtle);
+  overflow: hidden;
+}
+.size-seg button {
+  padding: 3px 9px;
+  border-right: 1px solid var(--border);
+  color: var(--ink-secondary);
+  font-size: 12px;
+  font-weight: 500;
+}
+.size-seg button:last-child {
+  border-right: none;
+}
+.size-seg button.active {
+  background: var(--sheet);
+  color: var(--ink);
+}
+.matrix-kbd-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  flex-shrink: 0;
+  padding: 5px 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--sheet-subtle);
+  color: var(--ink-secondary);
+  font-size: 11.5px;
+}
+.kbd-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+/* A variant's heading: name, Select button, subtitle, note */
+.variant-head-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 2px;
+}
+.variant-name {
+  overflow: hidden;
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.variant-spec {
+  margin-bottom: 6px;
+  overflow: hidden;
+  color: var(--ink-secondary);
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pick-btn {
+  flex-shrink: 0;
+  height: 23px;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--sheet-subtle);
+  color: var(--ink);
+  font-size: 11.5px;
+  font-weight: 500;
+  transition:
+    background 90ms ease,
+    border-color 90ms ease,
+    color 90ms ease;
+}
+.pick-btn:hover {
+  border-color: var(--border-strong);
+  background: var(--chrome-hover);
+}
+.pick-btn.selected {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink-on);
+}
+.variant-note-input {
+  height: 24px;
+  padding: 0 7px;
+  border-radius: 4px;
+  background: var(--sheet-subtle);
+  color: var(--ink);
+  font-size: 11.5px;
+  font-weight: 400;
+}
+.variant-note-input:focus {
+  outline: none;
+  border-color: var(--accent);
+  background: var(--sheet);
+}
+
+/* A screenshot, its hover actions and its note */
+.shot-tile {
+  position: relative;
+}
+.shot-card {
+  position: relative;
+  display: block;
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--sheet);
+  overflow: hidden;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 100ms ease,
+    box-shadow 100ms ease;
+}
+.shot-card:hover {
+  border-color: var(--border-strong);
+}
+.shot-card.is-focused {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--focus-ring);
+}
+.shot-frame {
+  display: block;
+  width: 100%;
+  background: var(--sheet-subtle);
+  overflow: hidden;
+}
+.shot-frame img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.shot-actions {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  opacity: 0;
+  transition: opacity 100ms ease;
+}
+.shot-tile:is(:hover, :focus-within) .shot-actions,
+.shot-card.is-focused + .shot-actions {
+  opacity: 1;
+}
+/* Sits on the screenshot, so it is dark in both themes. */
+.shot-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: var(--shot-button);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 500;
+  transition:
+    background 100ms ease,
+    color 100ms ease;
+}
+.shot-action-btn:hover {
+  background: var(--accent);
+  color: var(--accent-ink-on);
+}
+.cell-note-strip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  margin-top: 5px;
+  padding: 4px 7px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--sheet);
+  color: var(--ink);
+  font-size: 11.5px;
+  text-align: left;
+  transition:
+    border-color 100ms ease,
+    background 100ms ease;
+}
+.cell-note-strip:hover {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+}
+.cell-note-dot {
+  flex-shrink: 0;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.cell-note-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cell-note-editor {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 5px;
+}
+.cell-note-input {
+  flex: 1;
+  height: 25px;
+  padding: 0 7px;
+  border-color: var(--accent);
+  border-radius: 4px;
+  box-shadow: 0 0 0 2px var(--focus-ring);
+  color: var(--ink);
+  font-size: 11.5px;
+}
+
+/* Cards. gallery/view.js sets the number of columns inline. */
+.gallery-1d-grid {
+  display: grid;
+  gap: 16px;
+}
+.gallery-1d-card {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--sheet);
+  overflow: hidden;
+}
+/* The selected card carries the outline, not the image last focused: accent for the reviewer's pick, grey for a suggestion. */
+.gallery-1d-card:has(.pick-btn.active-user) {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.gallery-1d-card:has(.pick-btn.active-ai) {
+  border-color: var(--ink-muted);
+  box-shadow: 0 0 0 1px var(--ink-muted);
+}
+
+/* Full-width table */
+.matrix-block {
+  flex: 1;
+  gap: 0;
+  min-height: 0;
+}
+.matrix-viewport {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  background: var(--chrome);
+  overflow: auto;
+}
+/* Among other blocks the page scrolls, and the grid scrolls inside a height that leaves some of the page in view. */
+.sheet:not(.matrix-sheet) > .matrix-block {
+  flex: none;
+}
+.sheet:not(.matrix-sheet) .matrix-viewport {
+  flex: none;
+  max-height: clamp(320px, 72vh, 860px);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.matrix-table {
+  width: 100%;
+  min-width: 700px;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+}
+/* :where() lets each kind of cell below set its own alignment. */
+.matrix-table :where(th, td) {
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+.matrix-table :where(th, td):last-child {
+  border-right: none;
+}
+.matrix-corner {
+  position: sticky;
+  top: 0;
+  left: 0;
+  z-index: 30;
+  width: 136px;
+  min-width: 136px;
+  padding: 10px 12px;
+  background: var(--chrome);
+  color: var(--ink-secondary);
+  font-size: 11.5px;
+  font-weight: 500;
+  text-align: left;
+  vertical-align: bottom;
+}
+.variant-col-head {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  padding: 9px 10px 8px;
+  background: var(--sheet);
+  box-shadow: inset 0 2px 0 transparent;
+  text-align: left;
+}
+.variant-col-head.is-selected {
+  box-shadow: inset 0 2px 0 var(--accent);
+}
+.screen-row-head {
+  position: sticky;
+  left: 0;
+  z-index: 10;
+  padding: 10px 12px;
+  background: var(--chrome);
+  text-align: left;
+  vertical-align: middle;
+}
+.screen-row-idx {
+  margin-right: 5px;
+  color: var(--ink-muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+.screen-row-name {
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 500;
+}
+.matrix-cell {
+  padding: 6px;
+  background: var(--chrome);
+  transition: background 90ms ease;
+}
+.matrix-size-compact .shot-frame {
+  height: 92px;
+}
+.matrix-size-medium .shot-frame {
+  height: 126px;
+}
+.matrix-size-large .shot-frame {
+  height: 186px;
+}
+/* Transposed: variants are rows and screens are columns. */
+.matrix-table.transposed {
+  width: max-content;
+  min-width: 100%;
+}
+.transposed .matrix-corner {
+  width: 210px;
+  min-width: 210px;
+}
+.screen-col-head {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  width: 220px;
+  min-width: 220px;
+  padding: 9px 10px;
+  background: var(--sheet);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+}
+.variant-row-head {
+  position: sticky;
+  left: 0;
+  z-index: 10;
+  width: 210px;
+  min-width: 210px;
+  padding: 10px 12px;
+  background: var(--sheet);
+  text-align: left;
+  vertical-align: middle;
+}
+.variant-row-head.is-selected {
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+.transposed .matrix-cell {
+  width: 220px;
+  min-width: 220px;
+}
+.transposed.matrix-size-compact .shot-frame {
+  height: 96px;
+}
+.transposed.matrix-size-medium .shot-frame {
+  height: 132px;
+}
+.transposed.matrix-size-large .shot-frame {
+  height: 176px;
+}
+.matrix-sheet .gallery-overall-note {
+  flex-shrink: 0;
+  width: auto;
+  margin: 10px 16px 0;
+}
+
+/* Inside a card, the card is the box: the image and its heading have none of their own. */
+.gallery-1d-card .shot-card {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.gallery-1d-card .shot-card:focus-visible {
+  outline-offset: -2px;
+}
+.gallery-1d-card .variant-col-head {
+  border-top: 1px solid var(--border-subtle);
+  background: none;
+  box-shadow: none;
+}
+
+/* Lightbox: top bar, one or two panes with a note under each, and a strip of screens and variants */
+.lightbox-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: var(--modal-backdrop);
+}
+.lightbox-modal {
+  display: flex;
+  flex-direction: column;
+  width: min(1260px, calc(100vw - 40px));
+  height: min(860px, calc(100vh - 40px));
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--sheet);
+  box-shadow: var(--shadow-modal);
+  overflow: hidden;
+}
+.lb-topbar,
+.lb-filmstrip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-shrink: 0;
+  height: 46px;
+  padding: 0 14px;
+  background: var(--sheet);
+}
+.lb-topbar {
+  border-bottom: 1px solid var(--border);
+}
+.lb-filmstrip {
+  border-top: 1px solid var(--border);
+}
+.lb-title-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.lb-screen-label {
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.lb-variant-label {
+  overflow: hidden;
+  color: var(--ink-secondary);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lb-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.lb-stage {
+  flex: 1;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  gap: 14px;
+  min-height: 0;
+  padding: 16px;
+  background: var(--chrome);
+  overflow: hidden;
+}
+.lb-pane {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--sheet);
+  overflow: hidden;
+}
+.lb-pane.is-active-pane {
+  border-color: var(--accent-border);
+}
+.lb-pane-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-shrink: 0;
+  height: 36px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--sheet-subtle);
+}
+.lb-pane-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.lb-pane-role {
+  color: var(--ink-secondary);
+  font-size: 11.5px;
+  font-weight: 400;
+}
+.lb-pane-canvas {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  padding: 12px 14px;
+  background: var(--chrome-subtle);
+  overflow: auto;
+}
+/* Fit scales the image to the pane; 1:1 shows it at its own size and scrolls. */
+.lb-svg-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  max-width: 820px;
+}
+.lb-svg-wrap img {
+  max-width: 100%;
+  max-height: 100%;
+}
+.lb-pane-canvas img {
+  object-fit: contain;
+}
+.lb-image-full {
+  max-width: 100%;
+  max-height: 100%;
+  overflow: auto;
+}
+.lb-pane-note {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+  padding: 7px 12px;
+  border-top: 1px solid var(--border-subtle);
+  background: var(--sheet);
+}
+.lb-note-label {
+  flex-shrink: 0;
+  color: var(--ink-secondary);
+  font-size: 11.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.lb-note-input {
+  flex: 1;
+  height: 26px;
+  border-radius: 4px;
+  background: var(--sheet-subtle);
+  color: var(--ink);
+  transition:
+    border-color 100ms ease,
+    background 100ms ease;
+}
+.lb-note-input:hover {
+  border-color: var(--border-strong);
+}
+.lb-note-input:focus {
+  border-color: var(--accent);
+  background: var(--sheet);
+  box-shadow: 0 0 0 2px var(--focus-ring);
+}
+.lb-screen-pills,
+.lb-variant-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.lb-screen-pills {
+  overflow-x: auto;
+}
+.lb-variant-tabs {
+  flex-shrink: 0;
+}
+.lb-pill,
+.lb-vtab {
+  height: 26px;
+  padding: 0 9px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  color: var(--ink-secondary);
+  font-size: 12px;
+}
+.lb-pill {
+  white-space: nowrap;
+}
+.lb-pill:hover {
+  background: var(--chrome-subtle);
+  color: var(--ink);
+}
+.lb-pill.active {
+  border-color: var(--ai-border);
+  background: var(--ai-fill);
+  color: var(--ai-ink);
+  font-weight: 500;
+}
+.lb-vtab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 30px;
+  border-color: var(--border);
+  background: var(--sheet);
+  font-weight: 500;
+}
+.lb-vtab:hover {
+  border-color: var(--border-strong);
+  color: var(--ink);
+}
+.lb-vtab.active {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink-on);
+}
+@media (max-width: 650px) {
+  .lightbox-backdrop {
+    padding: 8px;
+  }
+  .lightbox-modal {
+    width: calc(100vw - 16px);
+    height: calc(100vh - 16px);
+  }
+  .lb-topbar {
+    flex-wrap: wrap;
+    height: auto;
+    padding: 10px;
+  }
+  .lb-actions {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .lb-stage {
+    gap: 8px;
+    padding: 8px;
+  }
+  .lb-pane-note {
+    display: block;
+  }
+  .lb-note-input {
+    width: 100%;
+  }
+  .lb-note-label {
+    white-space: normal;
+  }
+  .lb-filmstrip {
+    flex-wrap: wrap;
+    height: auto;
+    padding: 8px;
+  }
+  .lb-screen-pills {
+    overflow: auto;
+  }
+}

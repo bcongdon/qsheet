@@ -1,0 +1,154 @@
+/*
+ * Comments on prose: the + button in the gutter, the "Annotate" popover on a selection, the composer and saved comments.
+ */
+.annot-margin-btn {
+  position: absolute;
+  right: 0;
+  top: 1px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  color: var(--ink-muted);
+  opacity: 0;
+}
+.prose-block:is(:hover, :focus-within) .annot-margin-btn {
+  opacity: 1;
+}
+.annot-margin-btn:is(:hover, :focus-visible) {
+  border-color: var(--border);
+  background: var(--sheet-subtle);
+  color: var(--ink);
+}
+.annot-margin-btn svg {
+  width: 11px;
+  height: 11px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+.sel-popover {
+  position: fixed;
+  z-index: 95;
+  display: none;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--sheet);
+  box-shadow: var(--shadow-sheet);
+}
+.sel-popover.open {
+  display: flex;
+}
+
+/* Saved comments */
+.annot-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  min-width: 0;
+  margin-top: 7px;
+}
+.annot-list:empty {
+  display: none;
+}
+.annot-card {
+  min-width: 0;
+  padding: 9px 12px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: var(--sheet-subtle);
+  font-size: 14px;
+}
+.annot-card-top,
+.annot-card-actions,
+.annot-meta,
+.annot-composer-top,
+.annot-composer-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.annot-card-top,
+.annot-composer-top {
+  justify-content: space-between;
+}
+.annot-card-top {
+  min-width: 0;
+}
+.annot-card-actions {
+  flex-shrink: 0;
+}
+.annot-meta {
+  flex: 1;
+  gap: 8px;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 12.5px;
+}
+.annot-meta > :not(.annot-kind) {
+  color: var(--ink-secondary);
+}
+.annot-kind {
+  flex-shrink: 0;
+  border-radius: 3px;
+  color: var(--accent-text);
+  font: 600 12.5px var(--font-sans);
+}
+.annot-quote {
+  overflow: hidden;
+  color: var(--ink-secondary);
+  font-style: italic;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.annot-action-btn {
+  height: 21px;
+  padding: 0 7px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  color: var(--ink-secondary);
+  font-size: 12.5px;
+}
+.annot-action-btn:hover {
+  background: var(--fill-neutral);
+  color: var(--ink);
+}
+.annot-body {
+  margin-top: 2px;
+}
+
+/* Composer */
+.annot-composer {
+  display: grid;
+  gap: 7px;
+  margin-top: 7px;
+  padding: 9px 10px;
+  border: 1px solid var(--accent-border);
+  border-radius: 5px;
+}
+.annot-type-seg {
+  display: flex;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  overflow: hidden;
+}
+.annot-type-seg button {
+  padding: 3px 10px;
+  border-right: 1px solid var(--border-subtle);
+  color: var(--ink-secondary);
+  font-size: 11px;
+}
+.annot-type-seg button:last-child {
+  border-right: 0;
+}
+.annot-type-seg .active {
+  background: var(--accent);
+  color: var(--accent-ink-on);
+}
