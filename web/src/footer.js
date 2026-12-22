@@ -3,7 +3,7 @@ import { stats } from './model.js';
 import { nextPendingCanvas } from './page-state.js';
 
 /** The bar at the bottom of a canvas: what state the answers are in, and what the user can do with them. */
-export function createFooter(state, { onReset, onReopen, onDismiss, onSubmit, onNext }) {
+export function createFooter(state, { onReset, onReopen, onDismiss, onSubmit, onNext, onLoadRevision }) {
   const { boot } = state;
   const status = el('span', 'footer-status');
 
@@ -18,26 +18,32 @@ export function createFooter(state, { onReset, onReopen, onDismiss, onSubmit, on
   // Once this canvas is answered, the next pending one takes Submit's place, on the same shortcut.
   const nextButton = withKeys(button('Next canvas', onNext, 'btn btn-primary'), '⌘', '↵');
   nextButton.id = 'footerNextBtn';
+  // The server takes no more answers for an old revision, so loading the new one takes Submit's place. It has no
+  // shortcut: a second ⌘↵ would submit a page the user hasn't read.
+  const loadButton = button('', onLoadRevision, 'btn btn-primary');
+  loadButton.id = 'footerLoadBtn';
 
   const actions = el('div', 'footer-actions');
-  actions.append(resetButton, reopenButton, dismissButton, submitButton, nextButton);
+  actions.append(resetButton, reopenButton, dismissButton, submitButton, nextButton, loadButton);
   const node = el('footer', 'sticky-footer');
   node.append(status, actions);
 
   /** Redraws from the page state; safe to call at any time. */
   function update() {
     if (!state.model) return;
-    const { readonly } = state;
+    const { readonly, newRevision } = state;
     const next = nextPendingCanvas(state);
     status.textContent = statusText(state);
-    resetButton.hidden = readonly;
+    resetButton.hidden = readonly || !!newRevision;
     reopenButton.hidden = !isDismissed(boot) || boot.mode === 'static' || !!boot.readonly;
-    dismissButton.hidden = readonly;
-    submitButton.hidden = !!next;
+    dismissButton.hidden = readonly || !!newRevision;
+    submitButton.hidden = !!next || !!newRevision;
     submitButton.disabled = readonly || state.submitting;
     if (boot.meta.mode === 'report') submitButton.firstChild.textContent = reportLabel(state.model);
-    nextButton.hidden = !next;
+    nextButton.hidden = !next || !!newRevision;
     nextButton.title = next ? next.title : '';
+    loadButton.hidden = !newRevision;
+    loadButton.textContent = `Load v${newRevision}`;
   }
 
   return { node, update };
@@ -45,7 +51,8 @@ export function createFooter(state, { onReset, onReopen, onDismiss, onSubmit, on
 
 const isDismissed = (boot) => boot.meta.status === 'cancelled';
 
-function statusText({ boot, model, readonly, submission, saveStatus }) {
+function statusText({ boot, model, readonly, submission, saveStatus, newRevision }) {
+  if (newRevision) return `v${newRevision} is ready. Your answers carry over`;
   if (isDismissed(boot)) return 'Dismissed';
   if (readonly) return 'Read-only';
   if (submission) return 'Submitted';

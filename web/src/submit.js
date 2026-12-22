@@ -19,8 +19,10 @@ export function createSubmit(
   );
 
   async function submit({ status = 'submitted', allowMissing = false } = {}) {
-    if (!state.model || state.readonly || state.submitting) return;
+    if (!state.model || state.readonly || state.submitting || state.newRevision) return;
     saveOpenAnnotations(workspace);
+    // An answer that looks missing here may have been given in another tab.
+    await saving.catchUp();
     const [missing] = allowMissing ? [] : missingRequired(boot.document, state.model);
     if (missing !== undefined) {
       banner.hidden = false;

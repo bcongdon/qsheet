@@ -7,6 +7,8 @@ const EVENT_TYPES = [
   'submitted',
 ];
 
+const RECONNECT_MS = 3000;
+
 /**
  * How the page loads and stores answers. A live page talks to the daemon; a standalone file ('static') keeps
  * everything in this browser. Both have the same members.
@@ -27,7 +29,7 @@ function daemon(boot, prefix) {
       headers: { 'Content-Type': 'application/json', 'X-Qsheet-Request': '1' },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
-    const json = await result.json();
+    const json = await result.json().catch(() => ({})); // a proxy's own error page isn't JSON
     if (result.ok) return json;
     const error = new Error(json.error || `Request failed (${result.status})`);
     throw Object.assign(error, { status: result.status });
@@ -35,16 +37,34 @@ function daemon(boot, prefix) {
 
   return {
     restore: () => boot.draft || boot.submission,
-    /** `keepalive` lets the request outlive the page. */
-    save: (model, { keepalive } = {}) => request(`${canvas}/draft`, 'PUT', model, { keepalive }),
+    /** `tab` says which tab is saving and what it last saw; `keepalive` lets the request outlive the page. */
+    save: (model, { tab, keepalive } = {}) =>
+      request(`${canvas}/draft`, 'PUT', { ...model, tab }, { keepalive }),
+    /** Adds unsaved answers (`{ rev, base, model }`) to whatever the server has now, and returns the result. */
+    merge: (unsaved) => request(`${canvas}/draft/merge`, 'POST', unsaved),
+    load: () => request(canvas),
     submit: (payload) => request(`${canvas}/submit`, 'POST', payload),
     reopen: () => request(`${canvas}/reopen`, 'POST', {}),
     list: () => request('canvases?status=all'),
     saveAccent: (accent) => request('settings/accent', 'PUT', { accent }),
-    events(callback) {
-      const source = new EventSource(`${prefix}/api/events`);
-      for (const type of EVENT_TYPES)
-        source.addEventListener(type, (event) => callback(JSON.parse(event.data)));
+    /** `onReconnect` runs when the stream is back after a break, since events sent meanwhile are lost. */
+    events(callback, onReconnect) {
+      let wasLost = false;
+      const connect = () => {
+        const source = new EventSource(`${prefix}/api/events`);
+        for (const type of EVENT_TYPES)
+          source.addEventListener(type, (event) => callback(JSON.parse(event.data)));
+        source.onopen = () => {
+          if (wasLost) onReconnect();
+          wasLost = false;
+        };
+        source.onerror = () => {
+          wasLost = true;
+          // The browser retries a dropped connection, but gives up for good on an error page from a proxy.
+          if (source.readyState === EventSource.CLOSED) setTimeout(connect, RECONNECT_MS);
+        };
+      };
+      connect();
     },
   };
 }

@@ -2,7 +2,7 @@ import { Marked } from 'marked';
 import { el, escapeHtml } from './dom.js';
 import { loadEngine } from './engines.js';
 import { escapedDollar, unescapeAltDollars } from './math.js';
-import { enhanceRich } from './rich-content.js';
+import { enhanceRich, markRich } from './rich-content.js';
 
 const marked = new Marked({ extensions: [escapedDollar], walkTokens: unescapeAltDollars });
 
@@ -21,30 +21,37 @@ export function linkOut(link) {
  * line breaks. No block constructs, so "1. foo" stays text rather than becoming a list.
  */
 export async function renderInline(md, boot = {}) {
+  const html = marked.parseInline(String(md ?? ''), { gfm: true, breaks: true });
   const root = el('span', 'inline-md');
-  root.innerHTML = marked.parseInline(String(md ?? ''), { gfm: true, breaks: true });
-  await sanitize(root, boot, { html: true });
+  root.innerHTML = await sanitize(html, boot, { html: true });
   for (const link of root.querySelectorAll('a')) linkOut(link);
   return enhanceRich(root, boot);
 }
 
-/** A whole piece of prose, with footnotes, images, callouts, diagrams, code and math. */
+/**
+ * A whole piece of prose, with footnotes, images and callouts. Diagrams, highlighted code and math need large
+ * libraries; call `enhanceRich` on the result for those, so that the text doesn't have to wait.
+ */
 export async function renderMarkdown(md, boot = {}) {
   const { body, footnotes } = extractFootnotes(md, boot);
+  let html = marked.parse(body, { gfm: true, breaks: false });
+  if (footnotes.length) html += footnoteList(footnotes).outerHTML;
+  // Images in a template don't start loading, so there is time to say how they should.
+  const template = document.createElement('template');
+  template.innerHTML = await sanitize(html, boot, { html: true, svg: true, svgFilters: true });
+  for (const image of template.content.querySelectorAll('img')) prepareImage(image, boot);
   const root = el('div', 'markdown');
-  root.innerHTML = marked.parse(body, { gfm: true, breaks: false });
-  if (footnotes.length) root.append(footnoteList(footnotes));
-  await sanitize(root, boot, { html: true, svg: true, svgFilters: true });
-  for (const image of root.querySelectorAll('img')) prepareImage(image, boot);
+  root.append(template.content);
   for (const link of root.querySelectorAll('a')) linkOut(link);
-  return enhanceRich(root, boot);
+  markRich(root);
+  return root;
 }
 
 /** Only when the canvas asks for it (`safeHtml`); by default the author's HTML is trusted. */
-async function sanitize(root, boot, profiles) {
-  if (!boot.safeHtml && !boot.meta?.safeHtml) return;
+async function sanitize(html, boot, profiles) {
+  if (!boot.safeHtml && !boot.meta?.safeHtml) return html;
   const purifier = await loadEngine('dompurify', boot);
-  root.innerHTML = purifier.sanitize(root.innerHTML, { USE_PROFILES: profiles });
+  return purifier.sanitize(html, { USE_PROFILES: profiles });
 }
 
 /**
@@ -81,8 +88,15 @@ function footnoteList(footnotes) {
   return list;
 }
 
+/** Keeps the page from moving when the image arrives. An author's own size comes first. */
+export function reserveSpace(image, size) {
+  if (!size || image.hasAttribute('width') || image.hasAttribute('height')) return;
+  [image.width, image.height] = size;
+}
+
 function prepareImage(image, boot) {
   const src = image.getAttribute('src');
+  reserveSpace(image, boot.imageSizes?.[src]);
   // Stored assets are addressed from the server's root, which a proxy may have moved.
   if (boot.basePath && src?.startsWith('/c/')) image.src = boot.basePath + src;
   image.loading = 'lazy';

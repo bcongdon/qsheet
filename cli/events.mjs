@@ -3,6 +3,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+const SETTLE_MS = 15;
+const ALL = Symbol('every canvas');
+
 /** What happened to a canvas between two looks at its meta.json, if anything worth telling. */
 export function describeChange(previous, meta) {
   if (!previous) return 'created';
@@ -35,14 +38,16 @@ export class EventFeed {
   #announced = new Set();
   #watcher;
   #pendingScan;
+  #changed = new Set();
 
   constructor(canvasesDir) {
     this.#canvasesDir = canvasesDir;
     this.scan({ silent: true });
     // A single recursive filesystem subscription also observes CLI writes, without polling.
-    this.#watcher = fs.watch(canvasesDir, { recursive: true }, () => {
+    this.#watcher = fs.watch(canvasesDir, { recursive: true }, (type, file) => {
+      this.#changed.add(file ? file.split(path.sep)[0] : ALL);
       clearTimeout(this.#pendingScan);
-      this.#pendingScan = setTimeout(() => this.#scanSafely(), 15);
+      this.#pendingScan = setTimeout(() => this.#scanChanged(), SETTLE_MS);
     });
   }
 
@@ -67,11 +72,10 @@ export class EventFeed {
     }
   }
 
-  /** Publish whatever changed since the last scan. */
-  scan({ silent = false } = {}) {
-    for (const entry of fs.readdirSync(this.#canvasesDir, { withFileTypes: true })) {
-      if (!entry.isDirectory() || !/^g_[a-z2-7]+$/.test(entry.name)) continue;
-      const id = entry.name;
+  /** Publish whatever changed since the last scan, in the canvases named or in all of them. */
+  scan({ silent = false, ids = fs.readdirSync(this.#canvasesDir) } = {}) {
+    for (const id of ids) {
+      if (!/^g_[a-z2-7]+$/.test(id)) continue;
       const meta = tryReadJSON(path.join(this.#canvasesDir, id, 'meta.json'));
       if (!meta) continue;
       this.#scanMeta(id, meta, silent);
@@ -90,9 +94,11 @@ export class EventFeed {
     this.#subscribers.clear();
   }
 
-  #scanSafely() {
+  #scanChanged() {
+    const changed = this.#changed;
+    this.#changed = new Set();
     try {
-      this.scan();
+      this.scan(changed.has(ALL) ? {} : { ids: changed });
     } catch (error) {
       process.stderr.write(`qsheet filesystem event: ${error.message}\n`);
     }

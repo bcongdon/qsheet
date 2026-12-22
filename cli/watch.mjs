@@ -7,6 +7,7 @@ import { describeChange } from './events.mjs';
 import { Store } from './store.mjs';
 
 const DAEMON_CONNECT_MS = 1500;
+const SETTLE_MS = 15;
 
 /** The name `--events` uses for each event. The event's own name works too. */
 const EVENT_FLAGS = { submitted: 'submit', created: 'create', updated: 'update', archived: 'archive' };
@@ -54,7 +55,8 @@ export async function watchSubmissions(id, options, config) {
   const wanted = String(options.events || 'submit').split(',');
   const known = new Map();
   const seenFiles = new Set();
-  const watchers = new Map();
+  let watcher;
+  let pendingScan;
   let isReplaying = true;
   let isDone = false;
   let daemonRequest;
@@ -66,7 +68,8 @@ export async function watchSubmissions(id, options, config) {
       isDone = true;
       daemonRequest?.destroy();
       clearTimeout(timer);
-      for (const watcher of watchers.values()) watcher.close();
+      clearTimeout(pendingScan);
+      watcher?.close();
       resolve();
     }
 
@@ -88,7 +91,7 @@ export async function watchSubmissions(id, options, config) {
     }
 
     function scanMeta(canvasId) {
-      const { meta } = store.get(canvasId);
+      const meta = store.meta(canvasId);
       const change = describeChange(known.get(canvasId), meta);
       known.set(canvasId, meta);
       if (change && !isReplaying)
@@ -98,7 +101,6 @@ export async function watchSubmissions(id, options, config) {
     function scanSubmissions(canvasId) {
       const dir = path.join(canvasesDir, canvasId, 'submissions');
       if (!fs.existsSync(dir)) return;
-      watchSubmissionsDir(dir);
       const names = fs.readdirSync(dir).filter((name) => name.endsWith('.json'));
       for (const name of names.sort()) {
         const file = path.join(dir, name);
@@ -113,19 +115,6 @@ export async function watchSubmissions(id, options, config) {
       }
     }
 
-    function watchSubmissionsDir(dir) {
-      if (isDone || watchers.has(dir)) return;
-      const onChange = () => {
-        try {
-          scan();
-        } catch (error) {
-          reject(error);
-          finish();
-        }
-      };
-      watchers.set(dir, fs.watch(dir, onChange));
-    }
-
     function onDaemonEvent(event) {
       if (event.event !== 'draft') scan();
       else if (!options.session || event.session === options.session) emit(event);
@@ -134,13 +123,23 @@ export async function watchSubmissions(id, options, config) {
     // Install filesystem watches before replay and SSE, then deduplicate by immutable path.
     // This closes both the create→watch and replay→connect race without polling.
     const watchedDir = id ? path.join(canvasesDir, id) : canvasesDir;
-    const onTreeChange = () => {
+    const scanChanged = () => {
       try {
         scan();
       } catch {} // caught halfway through a write; the event for the rest of it follows
     };
-    watchers.set(watchedDir, fs.watch(watchedDir, { recursive: true }, onTreeChange));
-    scan();
+    // One change writes several files, so wait for them to settle.
+    watcher = fs.watch(watchedDir, { recursive: true }, () => {
+      clearTimeout(pendingScan);
+      pendingScan = setTimeout(scanChanged, SETTLE_MS);
+    });
+    try {
+      scan();
+    } catch (error) {
+      reject(error);
+      finish(); // the open watcher would otherwise keep the process running
+      return;
+    }
     isReplaying = false;
     if (isDone) return;
 

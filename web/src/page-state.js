@@ -1,7 +1,7 @@
 import { arrivedReviewFlags, createModel, response } from './model.js';
 
 /** Statuses that take no more answers. */
-const CLOSED = ['submitted', 'cancelled', 'archived'];
+export const CLOSED = ['submitted', 'cancelled', 'archived'];
 
 /**
  * Everything the parts of the page share. It is one plain object: read it when you need it rather than keeping
@@ -19,6 +19,8 @@ export function createPageState(boot, wire) {
     /** The payload last submitted, or null if the answers have changed since. */
     submission: boot.submission || null,
     submitting: false,
+    /** The number of a revision published after this page was opened, or null. */
+    newRevision: null,
     /** What the footer says about saving, including any error. */
     saveStatus: 'Saved',
     canvases: boot.canvases || [],

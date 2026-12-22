@@ -2,6 +2,7 @@
 import { el, button } from '../../web/src/dom.js';
 import { answerField, setAnswer } from '../../core/answers.mjs';
 import { renderMarkdown } from '../../web/src/markdown.js';
+import { enhanceRich } from '../../web/src/rich-content.js';
 import { blockSection, reviewHint } from '../../web/src/answer-ui.js';
 import { lineDiff } from './line-diff.js';
 
@@ -79,6 +80,7 @@ export function mount(block, answer, ctx) {
     else if (mode === 'Diff') content.replaceChildren(drawDiff(block.default || '', answer.value || ''));
     else {
       const preview = await renderMarkdown(answer.value || '', ctx.boot);
+      await enhanceRich(preview, ctx.boot);
       // Rendering takes a moment; by now the user may have switched tabs again.
       if (thisShow !== latestShow) return;
       preview.classList.add('md-preview');

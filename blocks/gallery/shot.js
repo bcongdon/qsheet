@@ -1,5 +1,6 @@
 // One screenshot: the image itself, used by the grid and the lightbox, and its tile in the grid.
 import { el } from '../../web/src/dom.js';
+import { reserveSpace } from '../../web/src/markdown.js';
 import { cellKey, moveTo, shotLabel, variantAt } from './state.js';
 
 /** The image, or "Not captured" if the author gave none for this screen. */
@@ -12,6 +13,7 @@ export function drawImage({ state, ctx }, variantIndex, screenIndex, { lazy }) {
   const image = el('img');
   if (lazy) image.loading = 'lazy';
   image.decoding = 'async';
+  if (lazy) reserveSpace(image, ctx.boot.imageSizes?.[source]);
   image.src = withBasePath(source, ctx.boot.basePath);
   image.alt = shotLabel(state, variantIndex, screenIndex);
   image.dataset.rowId = screen.id;

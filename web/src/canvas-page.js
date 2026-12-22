@@ -6,6 +6,7 @@ import { groupFigures, widenLargeFigures } from './figures.js';
 import { renderMarkdown } from './markdown.js';
 import { enhanceRich } from './rich-content.js';
 
+const ENHANCE_GRACE_MS = 120;
 let latestRender = 0;
 
 /** Draws the canvas into `workspace`, replacing what was there. `changed` is called after every edit. */
@@ -32,9 +33,13 @@ export async function renderCanvas(workspace, state, changed) {
 
   // Rendering waits for diagrams and text, so a reset or submit can start another one first. Only the newest shows.
   if (thisRender !== latestRender) return;
+  // Usually the libraries for diagrams, code and math are at hand and everything appears together. The first time they
+  // have to be downloaded, so show the text rather than wait for them.
+  const enhanced = enhanceRich(sheet, boot);
+  await Promise.race([enhanced, new Promise((resolve) => setTimeout(resolve, ENHANCE_GRACE_MS))]);
+  if (thisRender !== latestRender) return;
   workspace.replaceChildren(sheet);
-  // Again for the whole sheet, because blocks show text that never went through renderMarkdown.
-  await enhanceRich(sheet, boot);
+  await enhanced;
   widenLargeFigures(sheet);
 }
 
@@ -64,7 +69,7 @@ function readonlyBanner(boot, rev) {
     return banner('Dismissed · Your answers were kept. Use Undo dismiss to keep working.');
   if (boot.meta.status === 'archived') return banner('Archived · Read-only');
   const submitted = banner('Submitted · Read-only');
-  submitted.prepend(art('submitted', boot.basePath));
+  submitted.prepend(art('submitted'));
   return submitted;
 }
 

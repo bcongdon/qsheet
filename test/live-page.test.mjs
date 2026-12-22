@@ -38,7 +38,7 @@ test('an edit whose save failed is sent again when the page is left', { timeout:
   await page.route('**/draft', (route) => route.abort());
   const row = page.locator('[data-block-id="pr_triage"] .triage-row').first();
   await row.getByRole('radio', { name: 'Close', exact: true }).click();
-  await page.waitForFunction(() => /fail/i.test(document.querySelector('.footer-status').textContent));
+  await page.waitForFunction(() => /Can't reach/.test(document.querySelector('.footer-status').textContent));
   assert.equal(store.get(c.meta.id).draft, null);
   await page.unroute('**/draft');
   await page.goto(base + '/');

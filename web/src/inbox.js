@@ -10,7 +10,7 @@ const dateFormat = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'nu
  * The Inbox page: every canvas, filtered by status, harness and text. Call `show` with each new list; the page keeps
  * the user's tab, filters and typing, because canvases change while they are using it.
  */
-export function createInbox({ href, basePath }) {
+export function createInbox({ href }) {
   let canvases = [];
   let status = 'pending';
   const matchesStatus = (canvas, filter) => filter === 'all' || canvas.status === filter;
@@ -62,7 +62,7 @@ export function createInbox({ href, basePath }) {
     if (shown.length) return;
     const isUnfiltered = status === 'pending' && !harness.value && !search.value;
     list.append(
-      isUnfiltered ? nothingPending(basePath) : el('li', 'inbox-empty', 'No canvases match these filters.'),
+      isUnfiltered ? nothingPending() : el('li', 'inbox-empty', 'No canvases match these filters.'),
     );
   }
 
@@ -86,10 +86,10 @@ export function createInbox({ href, basePath }) {
   return { node, show };
 }
 
-function nothingPending(basePath) {
+function nothingPending() {
   const item = el('li', 'inbox-clear');
   item.append(
-    art('asleep', basePath),
+    art('asleep'),
     el('h2', '', 'Nothing needs you'),
     el('p', '', 'When an agent has something to decide, it will show up here.'),
   );

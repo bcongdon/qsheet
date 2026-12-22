@@ -9,12 +9,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
-import { httpError } from '../core/errors.mjs';
+import { badRequest, httpError } from '../core/errors.mjs';
+import { initialBlocks } from '../core/form.mjs';
+import { mergeChanges } from '../core/merge.mjs';
 import { publishImages, withImageURLs } from './assets.mjs';
 import { defaultStore } from './config.mjs';
 import { parseDocument } from './dsl-parser.mjs';
 import { atomicWrite, readJSON } from './files.mjs';
 import { inboxSummary } from './inbox-summary.mjs';
+import { withLock } from './lock.mjs';
 import { reviseDraft } from './revisions.mjs';
 import { acceptSubmission } from './submission.mjs';
 
@@ -54,6 +57,12 @@ export class Store {
     return path.join(this.root, 'canvases', id);
   }
 
+  /** Run a change to one canvas while nothing else changes it: not the daemon, and not a CLI command. */
+  #locked(id, change) {
+    this.meta(id); // answers 404 for a canvas that isn't there
+    return withLock(path.join(this.dir(id), 'write.lock'), change);
+  }
+
   create(markdown, options = {}) {
     const document = parseDocument(markdown);
     const { frontmatter } = document;
@@ -89,56 +98,63 @@ export class Store {
   }
 
   update(id, markdown, options = {}) {
-    const previous = this.get(id);
-    const document = parseDocument(markdown);
-    const revision = previous.meta.currentRev + 1;
-    const dir = this.dir(id);
-    const images = publishImages({
-      id,
-      canvasDir: dir,
-      document,
-      options: inheritImageOptions(options, previous.meta),
-    });
-    const saved = previous.draft || previous.submission || {};
-    // `previous.document` has its image URLs filled in, so compare with the source instead.
-    const oldDocument = parseDocument(previous.markdown);
-    const { draft, diff } = reviseDraft({ oldDocument, document, saved, revision, note: options.note });
+    return this.#locked(id, () => {
+      const previous = this.get(id);
+      const document = parseDocument(markdown);
+      const revision = previous.meta.currentRev + 1;
+      const dir = this.dir(id);
+      const images = publishImages({
+        id,
+        canvasDir: dir,
+        document,
+        options: inheritImageOptions(options, previous.meta),
+      });
+      const saved = previous.draft || previous.submission || {};
+      // `previous.document` has its image URLs filled in, so compare with the source instead.
+      const oldDocument = parseDocument(previous.markdown);
+      const { draft, diff } = reviseDraft({ oldDocument, document, saved, revision, note: options.note });
 
-    atomicWrite(path.join(dir, `revisions/v${revision}.md`), markdown);
-    atomicWrite(path.join(dir, `revisions/v${revision}.assets.json`), images.map);
-    atomicWrite(path.join(dir, `revisions/v${revision}.diff.json`), diff);
-    atomicWrite(path.join(dir, `revisions/v${revision - 1}.draft.json`), saved);
-    atomicWrite(path.join(dir, 'draft.json'), draft);
-    atomicWrite(path.join(dir, 'latest.md'), markdown);
-    const meta = {
-      ...previous.meta,
-      currentRev: revision,
-      status: 'pending',
-      updatedAt: now(),
-      assetRoot: images.assetRoot,
-      copyAssets: images.copyAssets,
-      ...inboxSummary(document, options, previous),
-    };
-    for (const key of ['title', 'session', 'mode', 'tags', 'harness']) {
-      const value = options[key] ?? document.frontmatter[key];
-      if (value !== undefined) meta[key] = value;
-    }
-    meta.tags = tagList(meta.tags);
-    // Written last: this is what makes the new revision current.
-    atomicWrite(path.join(dir, 'meta.json'), meta);
-    return this.get(id);
+      atomicWrite(path.join(dir, `revisions/v${revision}.md`), markdown);
+      atomicWrite(path.join(dir, `revisions/v${revision}.assets.json`), images.map);
+      atomicWrite(path.join(dir, `revisions/v${revision}.diff.json`), diff);
+      atomicWrite(path.join(dir, `revisions/v${revision - 1}.draft.json`), saved);
+      atomicWrite(path.join(dir, 'draft.json'), draft);
+      atomicWrite(path.join(dir, 'latest.md'), markdown);
+      const meta = {
+        ...previous.meta,
+        currentRev: revision,
+        status: 'pending',
+        updatedAt: now(),
+        assetRoot: images.assetRoot,
+        copyAssets: images.copyAssets,
+        ...inboxSummary(document, options, previous),
+      };
+      for (const key of ['title', 'session', 'mode', 'tags', 'harness']) {
+        const value = options[key] ?? document.frontmatter[key];
+        if (value !== undefined) meta[key] = value;
+      }
+      meta.tags = tagList(meta.tags);
+      // Written last: this is what makes the new revision current.
+      atomicWrite(path.join(dir, 'meta.json'), meta);
+      return this.get(id);
+    });
+  }
+
+  meta(id) {
+    const meta = readJSON(path.join(this.dir(id), 'meta.json'));
+    if (!meta) throw httpError(404, `Canvas ${id} does not exist`);
+    return meta;
   }
 
   get(id, { rev } = {}) {
     const dir = this.dir(id);
-    const meta = readJSON(path.join(dir, 'meta.json'));
-    if (!meta) throw httpError(404, `Canvas ${id} does not exist`);
+    const meta = this.meta(id);
     const revision = !rev || rev === 'latest' ? meta.currentRev : Number(rev);
     if (!Number.isInteger(revision) || revision < 1 || revision > meta.currentRev)
       throw httpError(404, 'Revision does not exist');
     const isCurrent = revision === meta.currentRev;
     const markdown = fs.readFileSync(path.join(dir, `revisions/v${revision}.md`), 'utf8');
-    const imageURLs = readJSON(path.join(dir, `revisions/v${revision}.assets.json`), {});
+    const imageURLs = this.imageURLs(id, revision);
     const submissions = this.submissions(id).filter(({ submission }) => submission.revision === revision);
     return {
       meta,
@@ -152,6 +168,21 @@ export class Store {
     };
   }
 
+  /** Null for a canvas that can't be read, so that one damaged file doesn't take the others down with it. */
+  #listedMeta(id) {
+    try {
+      return readJSON(path.join(this.dir(id), 'meta.json'));
+    } catch (error) {
+      process.stderr.write(`qsheet: skipping ${id}: ${error.message}\n`);
+      return null;
+    }
+  }
+
+  /** Each image path as written in a revision, and the URL it is served at. */
+  imageURLs(id, revision) {
+    return readJSON(path.join(this.dir(id), `revisions/v${revision}.assets.json`), {});
+  }
+
   /** The metadata of every canvas, pending ones first and then the latest changed. */
   list({ status, session } = {}) {
     const matches = (meta) =>
@@ -162,7 +193,7 @@ export class Store {
     return fs
       .readdirSync(path.join(this.root, 'canvases'))
       .filter((name) => CANVAS_ID.test(name))
-      .map((id) => readJSON(path.join(this.dir(id), 'meta.json')))
+      .map((id) => this.#listedMeta(id))
       .filter(matches)
       .sort((a, b) => pendingFirst(a) - pendingFirst(b) || b.updatedAt.localeCompare(a.updatedAt));
   }
@@ -172,9 +203,9 @@ export class Store {
    * readable, so their images count too.
    */
   servesInPlace(id, pathname) {
-    const { currentRev } = this.get(id).meta;
+    const { currentRev } = this.meta(id);
     for (let revision = 1; revision <= currentRev; revision++) {
-      const imageURLs = readJSON(path.join(this.dir(id), `revisions/v${revision}.assets.json`), {});
+      const imageURLs = this.imageURLs(id, revision);
       // Browsers tidy `./` away before asking.
       if (Object.values(imageURLs).some((url) => new URL(url, 'http://qsheet.local').pathname === pathname))
         return true;
@@ -182,12 +213,74 @@ export class Store {
     return false;
   }
 
+  /**
+   * Replace the answers in progress. A browser tab also sends `tab: { id, sees, edit }`: who it is, the `updatedAt` it
+   * last saw, and how many edits it has made. It gets a 412 when another tab saved since, and should then merge.
+   */
   saveDraft(id, draft) {
-    const { currentRev, status } = this.get(id).meta;
-    refuseArchived(status);
-    if (draft.rev !== undefined && Number(draft.rev) !== currentRev)
-      throw httpError(409, 'Revision changed; reload before saving');
-    const saved = { ...draft, rev: currentRev, updatedAt: now() };
+    return this.#locked(id, () => {
+      if (!isAnswers(draft)) throw badRequest('Invalid draft');
+      const { currentRev, status } = this.meta(id);
+      refuseArchived(status);
+      if (draft.rev !== undefined && Number(draft.rev) !== currentRev)
+        throw httpError(409, 'Revision changed; reload before saving');
+      const { tab } = draft;
+      const current = tab && this.#draft(id);
+      if (current && current.tab?.id === tab.id) {
+        // Sent earlier but arrived later, as happens when a page closes while it is saving.
+        if (current.tab.edit > tab.edit) return current;
+      } else if (current && current.updatedAt !== tab.sees) {
+        throw httpError(412, 'These answers were changed somewhere else');
+      }
+      return this.#writeDraft(id, { ...draft, rev: currentRev });
+    });
+  }
+
+  /**
+   * Add answers that couldn't be saved to the ones there are now. `base` is what they were before the edits in `model`,
+   * and `rev` the revision they answer; an older one's are first carried over the way `update` does it.
+   */
+  mergeDraft(id, { rev, base, model }) {
+    return this.#locked(id, () => {
+      const { currentRev, status } = this.meta(id);
+      if (status !== 'pending') throw httpError(409, 'This canvas takes no more answers');
+      if (!Number.isInteger(rev) || rev < 1 || rev > currentRev || !isAnswers(base) || !isAnswers(model))
+        throw badRequest('Invalid unsaved answers');
+      const document = this.#parsedRevision(id, currentRev);
+      const theirs = this.#draft(id) || {
+        blocks: initialBlocks(document),
+        annotations: [],
+        general_note: '',
+      };
+      const merged = mergeChanges(
+        answersIn(this.#carryTo(id, currentRev, rev, base)),
+        answersIn(this.#carryTo(id, currentRev, rev, model)),
+        answersIn(theirs),
+      );
+      return this.#writeDraft(id, { ...merged, rev: currentRev });
+    });
+  }
+
+  #carryTo(id, target, rev, answers) {
+    let saved = answers;
+    for (let revision = rev + 1; revision <= target; revision++) {
+      const oldDocument = this.#parsedRevision(id, revision - 1);
+      const document = this.#parsedRevision(id, revision);
+      saved = reviseDraft({ oldDocument, document, saved, revision }).draft;
+    }
+    return saved;
+  }
+
+  #parsedRevision(id, revision) {
+    return parseDocument(fs.readFileSync(path.join(this.dir(id), `revisions/v${revision}.md`), 'utf8'));
+  }
+
+  #draft(id) {
+    return readJSON(path.join(this.dir(id), 'draft.json'));
+  }
+
+  #writeDraft(id, draft) {
+    const saved = { ...draft, updatedAt: now() };
     atomicWrite(path.join(this.dir(id), 'draft.json'), saved);
     return saved;
   }
@@ -208,28 +301,35 @@ export class Store {
   }
 
   submit(id, payload) {
-    const canvas = this.get(id);
-    refuseArchived(canvas.meta.status);
-    const submittedAt = now();
-    const submission = acceptSubmission(canvas, payload, submittedAt);
-    const timestamp = submittedAt.replace(/[-:.]/g, '');
-    const submissionId = `v${submission.revision}-${timestamp}-${randomBytes(3).toString('hex')}`;
-    const target = path.join(this.dir(id), 'submissions', `${submissionId}.json`);
-    atomicWrite(target, submission);
-    // A cancelled canvas can be reopened, so it keeps its draft.
-    if (submission.status === 'submitted') fs.rmSync(path.join(this.dir(id), 'draft.json'), { force: true });
-    this.#setStatus(id, canvas.meta, submission.status, submittedAt);
-    return { submission, path: target, submissionId };
+    return this.#locked(id, () => {
+      const canvas = this.get(id);
+      refuseArchived(canvas.meta.status);
+      const submittedAt = now();
+      const submission = acceptSubmission(canvas, payload, submittedAt);
+      const timestamp = submittedAt.replace(/[-:.]/g, '');
+      const submissionId = `v${submission.revision}-${timestamp}-${randomBytes(3).toString('hex')}`;
+      const target = path.join(this.dir(id), 'submissions', `${submissionId}.json`);
+      atomicWrite(target, submission, { durable: true });
+      // A cancelled canvas can be reopened, so it keeps its draft.
+      if (submission.status === 'submitted')
+        fs.rmSync(path.join(this.dir(id), 'draft.json'), { force: true });
+      this.#setStatus(id, canvas.meta, submission.status, submittedAt);
+      return { submission, path: target, submissionId };
+    });
   }
 
   reopen(id) {
-    const { meta } = this.get(id);
-    if (meta.status !== 'cancelled') throw httpError(409, 'Only a dismissed canvas can be reopened');
-    return this.#setStatus(id, meta, 'pending');
+    return this.#locked(id, () => {
+      const { meta } = this.get(id);
+      if (meta.status !== 'cancelled') throw httpError(409, 'Only a dismissed canvas can be reopened');
+      return this.#setStatus(id, meta, 'pending');
+    });
   }
 
   archive(id) {
-    return this.#setStatus(id, this.get(id).meta, 'archived');
+    return this.#locked(id, () => {
+      return this.#setStatus(id, this.get(id).meta, 'archived');
+    });
   }
 
   #setStatus(id, meta, status, updatedAt = now()) {
@@ -238,6 +338,20 @@ export class Store {
     return changed;
   }
 }
+
+/** Loose on purpose: a draft may be incomplete. Submitting checks every answer. */
+const isAnswers = (value) =>
+  !!value &&
+  typeof value === 'object' &&
+  !Array.isArray(value) &&
+  (value.blocks === undefined || (typeof value.blocks === 'object' && !Array.isArray(value.blocks))) &&
+  (value.annotations === undefined || Array.isArray(value.annotations));
+
+const answersIn = ({ blocks = {}, annotations, general_note }) => ({
+  blocks,
+  annotations: annotations || [],
+  general_note: general_note || '',
+});
 
 function refuseArchived(status) {
   if (status === 'archived')

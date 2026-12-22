@@ -9,6 +9,10 @@
   background: var(--sheet-subtle);
   overflow: auto;
 }
+/* Room for a diagram whose library is still on its way, so the text below it moves less when it is drawn. */
+.diagram.is-waiting {
+  min-height: 180px;
+}
 .diagram svg {
   display: block;
   max-width: 100%;

@@ -8,10 +8,13 @@ import { readConfig, resolvePublicURL } from './config.mjs';
 import { EventFeed } from './events.mjs';
 import { atomicWrite, readJSON } from './files.mjs';
 import { sendJSON } from './http.mjs';
-import { VERSION } from './package-info.mjs';
+import { VERSION, buildId } from './package-info.mjs';
 import { findRoute } from './routes.mjs';
 import { securityGate } from './security.mjs';
 import { Store } from './store.mjs';
+
+const RETRY_PUBLIC_URL_MS = 30_000;
+const CLOSE_GRACE_MS = 2000;
 
 function isTraversal(rawPath) {
   const decoded = decodeURIComponent(rawPath);
@@ -31,11 +34,14 @@ function stripBasePath(pathname, basePath) {
 function publicURLSource(store, given) {
   let setting;
   let resolved;
+  let retryAt = 0;
   return (port) => {
     try {
       const latest = given ?? readConfig(store.root).publicUrl;
-      if (latest === setting) return resolved;
-      setting = latest; // resolved only when it changes, because `auto` runs the Tailscale CLI
+      // `auto` runs the Tailscale CLI, so only when the setting changes, or now and then while Tailscale isn't up.
+      if (latest === setting && (resolved || Date.now() < retryAt)) return resolved;
+      setting = latest;
+      retryAt = Date.now() + RETRY_PUBLIC_URL_MS;
       resolved = undefined;
       resolved = resolvePublicURL(latest, port);
     } catch {} // half-edited by hand, or not a URL
@@ -54,7 +60,7 @@ async function answer(daemon, req, res, basePath) {
     return sendJSON(res, { error: 'Invalid URL encoding' }, 403);
   }
   const url = new URL(req.url, 'http://qsheet.local');
-  const route = findRoute(req.method, stripBasePath(url.pathname, basePath));
+  const route = findRoute(req.method === 'HEAD' ? 'GET' : req.method, stripBasePath(url.pathname, basePath));
   if (!route) return sendJSON(res, { error: 'Not found' }, 404);
   await route.handle(daemon, { req, res, params: route.params, query: url.searchParams, basePath });
 }
@@ -64,8 +70,11 @@ function answerError(res, error) {
     res.destroy();
     return;
   }
-  const status = error.statusCode || (error.code === 'ENOENT' ? 404 : 400);
-  sendJSON(res, { error: error.message }, status);
+  if (error.statusCode) return sendJSON(res, { error: error.message }, error.statusCode);
+  // Messages from the file system name paths on this machine.
+  if (error.code === 'ENOENT') return sendJSON(res, { error: 'Not found' }, 404);
+  process.stderr.write(`qsheet: ${error.stack}\n`);
+  sendJSON(res, { error: 'Something went wrong; see daemon.log' }, 500);
 }
 
 /**
@@ -92,6 +101,7 @@ export async function startDaemon({ store, port = 4242, publicUrl, token, safeHt
     server,
     safeHtml,
     startedAt: Date.now(),
+    build: buildId(),
     submissionsInFlight: 0,
   };
 
@@ -106,6 +116,7 @@ export async function startDaemon({ store, port = 4242, publicUrl, token, safeHt
   const closeListener = server.close.bind(server);
   server.close = (callback) => {
     daemon.feed.endStreams();
+    setTimeout(() => server.closeAllConnections(), CLOSE_GRACE_MS).unref(); // a stalled download would never end
     return closeListener(callback);
   };
 

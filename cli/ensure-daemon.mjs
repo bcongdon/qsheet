@@ -5,10 +5,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 import { authHeaders } from './config.mjs';
-import { VERSION } from './package-info.mjs';
+import { releaseLock, removeStaleLock, tryLock } from './lock.mjs';
+import { PACKAGE_ROOT, VERSION, buildId } from './package-info.mjs';
 
 const DAEMON_SCRIPT = fileURLToPath(new URL('./daemon.mjs', import.meta.url));
-const STALE_LOCK_MS = 3000;
 const LOCK_TIMEOUT_MS = 3000;
 const START_TIMEOUT_MS = 2500;
 
@@ -73,54 +73,19 @@ async function stopDaemon(address) {
   throw new Error('Old qsheet daemon did not shut down');
 }
 
-/** The running daemon's health, or null if one has to be started. Stops a daemon of another version. */
+/** Another copy of qsheet at the same version is fine; two copies would otherwise keep replacing each other. */
+const isCurrent = ({ version, root, build }) =>
+  version === VERSION && (root !== PACKAGE_ROOT || build === buildId());
+
+/** The running daemon's health, or null if one has to be started. Stops one running older code, as after a pull. */
 async function findCompatible(directory, address) {
   const current = await tryHealth(address);
   if (!current) return null;
   if (current.store && path.resolve(current.store) !== directory)
     throw new Error(`Port ${address.port} belongs to a different qsheet store: ${current.store}`);
-  if (current.version === VERSION) return current;
+  if (isCurrent(current)) return current;
   await stopDaemon(address);
   return null;
-}
-
-/** Whether the process that took a lock is gone. */
-function isStale(lock) {
-  let pid;
-  try {
-    pid = JSON.parse(fs.readFileSync(lock, 'utf8')).pid;
-  } catch {}
-  // Its owner may not have written its process ID yet, so give it a moment.
-  if (!Number.isInteger(pid) || pid < 1) return Date.now() - fs.statSync(lock).mtimeMs > STALE_LOCK_MS;
-  try {
-    process.kill(pid, 0);
-    return false;
-  } catch (error) {
-    return error.code === 'ESRCH';
-  }
-}
-
-function removeStaleLock(lock) {
-  try {
-    if (!isStale(lock)) return false;
-    fs.unlinkSync(lock);
-    return true;
-  } catch {
-    return false; // released in the meantime
-  }
-}
-
-/** Returns the lock's file handle, or null if another process holds it. */
-function tryLock(lock) {
-  let handle;
-  try {
-    handle = fs.openSync(lock, 'wx');
-  } catch (error) {
-    if (error.code === 'EEXIST') return null;
-    throw error;
-  }
-  fs.writeFileSync(handle, JSON.stringify({ pid: process.pid, at: Date.now() }));
-  return handle;
 }
 
 function spawnDaemon(directory, logFile, { port, fixedPublicUrl, token, safeHtml }) {
@@ -181,7 +146,6 @@ export async function ensureDaemon({ store, port = 4242, fixedPublicUrl, token, 
     const started = await findCompatible(directory, address);
     return started || (await startAndWait(directory, address, { port, fixedPublicUrl, token, safeHtml }));
   } finally {
-    fs.closeSync(handle);
-    fs.rmSync(lock, { force: true });
+    releaseLock(lock, handle);
   }
 }

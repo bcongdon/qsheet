@@ -1,5 +1,5 @@
 import { el } from './dom.js';
-import { loadEngine } from './engines.js';
+import { loadEngine, loadStyles } from './engines.js';
 
 /**
  * `$$display$$` and `$inline$`. So that prices stay text, an inline formula can't start with a space, end with one, or
@@ -52,13 +52,7 @@ function textNodes(root) {
 }
 
 async function loadKatex(boot) {
-  const katex = await loadEngine('katex', boot);
-  if (document.querySelector('[data-qsheet-katex-css]')) return katex;
-  const link = el('link');
-  link.rel = 'stylesheet';
-  link.href = `${boot.basePath || ''}/assets/vendor/katex.css`;
-  link.dataset.qsheetKatexCss = '';
-  document.head.append(link);
+  const [katex] = await Promise.all([loadEngine('katex', boot), loadStyles('vendor/katex.css')]);
   return katex;
 }
 

@@ -24,6 +24,8 @@ export async function browserFixture(t, { example = 'pr-triage.md', source, all 
     const file = path.join(root, 'examples', name);
     canvases[name] = store.create(fs.readFileSync(file, 'utf8'), { sourcePath: file });
   }
+  // Before anything is started: a page that doesn't parse would otherwise leave Chrome running.
+  const c = source ? store.create(source) : canvases[example];
   const server = await startDaemon({ store, port: 0 });
   const browser = await chromium.launch({
     executablePath: process.env.CHROME_PATH || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
@@ -35,7 +37,6 @@ export async function browserFixture(t, { example = 'pr-triage.md', source, all 
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   const base = 'http://127.0.0.1:' + server.address().port;
-  const c = source ? store.create(source) : canvases[example];
   t.after(async () => {
     await browser.close();
     await new Promise((r) => server.close(r));

@@ -57,9 +57,10 @@ test(
 test('a page that cannot be drawn shows the error under the sorry quail', { timeout: 60000 }, async (t) => {
   const { page } = await browserFixture(t);
   await page.addInitScript(() => {
-    crypto.subtle.digest = () => Promise.reject(new Error('Broken on purpose'));
+    window.EventSource = function () {
+      throw new Error('Broken on purpose');
+    };
   });
-  await page.route('**/api/canvases*', (route) => route.abort());
   await page.goto(new URL('/', page.url()).href);
   await page.locator('.art-sorry').waitFor();
   assert.equal(await page.locator('.workspace-scroll .error-banner').isVisible(), true);
@@ -67,7 +68,7 @@ test('a page that cannot be drawn shows the error under the sorry quail', { time
 
 test('art and favicon follow the base path', () => {
   const html = renderPage({}, 'n', '/review');
-  assert.match(html, /<link rel="icon" type="image\/png" href="\/review\/assets\/art\/icon\.png">/);
+  assert.match(html, /<link rel="icon" type="image\/png" href="\/review\/assets\/art\/icon\.png\?v=\w{12}">/);
   const art = fs.readFileSync(new URL('../web/src/art.js', import.meta.url), 'utf8');
   for (const [, file] of art.matchAll(/file: '([^']+)'/g))
     assert.ok(fs.existsSync(new URL(`../dist/art/${file}`, import.meta.url)), file);

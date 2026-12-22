@@ -1,10 +1,12 @@
 import { build } from 'esbuild';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 const web = path.dirname(fileURLToPath(import.meta.url));
 const root = path.dirname(web);
-fs.mkdirSync(`${root}/dist/vendor`, { recursive: true });
+fs.rmSync(`${root}/dist`, { recursive: true, force: true });
+fs.mkdirSync(`${root}/dist/vendor/fonts`, { recursive: true });
 const bundle = (options) =>
   build({ bundle: true, minify: true, logLevel: 'warning', absWorkingDir: web, metafile: true, ...options });
 const builds = await Promise.all([
@@ -14,10 +16,17 @@ const builds = await Promise.all([
     platform: 'node',
     outfile: `${root}/cli/vendor/js-yaml.mjs`,
   }),
+  // Mermaid is by far the largest, and one page needs little of it. The chunks' names include a hash of their content.
+  bundle({
+    entryPoints: { mermaid: 'mermaid' },
+    format: 'esm',
+    splitting: true,
+    outdir: `${root}/dist/vendor`,
+    chunkNames: 'chunks/[name]-[hash]',
+  }),
   bundle({ entryPoints: ['src/app.js'], format: 'iife', outfile: `${root}/dist/core.js` }),
   ...Object.entries({
     prism: 'prismjs',
-    mermaid: 'mermaid',
     viz: '@viz-js/viz',
     katex: 'katex',
     dompurify: 'dompurify',
@@ -33,14 +42,18 @@ const builds = await Promise.all([
   ),
 ]);
 fs.cpSync(`${web}/src/art`, `${root}/dist/art`, { recursive: true });
-const css = fs.readFileSync(`${web}/node_modules/katex/dist/katex.min.css`, 'utf8');
+// Every browser that can run qsheet reads woff2, so KaTeX's older font formats are left out.
+const katex = `${web}/node_modules/katex/dist`;
 fs.writeFileSync(
   `${root}/dist/vendor/katex.css`,
-  css.replace(
-    /url\(fonts\/([^)]*)\)/g,
-    (_, name) =>
-      `url(data:font/${name.endsWith('woff2') ? 'woff2' : 'woff'};base64,${fs.readFileSync(`${web}/node_modules/katex/dist/fonts/${name}`).toString('base64')})`,
-  ),
+  fs
+    .readFileSync(`${katex}/katex.min.css`, 'utf8')
+    .replace(/,url\(fonts\/[^)]*\.(?:woff|ttf)\) format\("[a-z]+"\)/g, '')
+    .replace(/url\((fonts\/[^)]*)\)/g, (_, font) => {
+      const bytes = fs.readFileSync(`${katex}/${font}`);
+      fs.writeFileSync(`${root}/dist/vendor/${font}`, bytes);
+      return `url(${font}?v=${createHash('sha256').update(bytes).digest('hex').slice(0, 12)})`;
+    }),
 );
 // Everything bundled above is redistributed, so its licence text ships with it. The list comes from what esbuild actually read.
 const packages = new Map();

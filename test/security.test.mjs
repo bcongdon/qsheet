@@ -150,7 +150,7 @@ test('a public URL set while the server runs works at once, unless one was given
   setPublicURL(store, 'https://review.example/base');
   const page = await request(port, `/base/c/${canvas.meta.id}`, { headers });
   assert.equal(page.status, 200);
-  assert.match(page.text, /src="\/base\/assets\/core.js"/);
+  assert.match(page.text, /src="\/base\/assets\/core\.js\?v=\w{12}"/);
   const write = { ...csrf, ...headers, Origin: 'https://review.example' };
   const body = { rev: 1, blocks: {} };
   const draft = `/base/api/canvases/${canvas.meta.id}/draft`;
@@ -217,7 +217,7 @@ test('public HTTPS host and subpath, secure cookie and relative boot assets', as
     headers: { ...headers, Authorization: 'Bearer secure-token' },
   });
   assert.equal(page.status, 200);
-  assert.match(page.text, /src="\/review\/assets\/core.js"/);
+  assert.match(page.text, /src="\/review\/assets\/core\.js\?v=\w{12}"/);
   assert.doesNotMatch(page.text, /http:\/\/127.0.0.1/);
 });
 

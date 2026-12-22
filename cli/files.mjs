@@ -4,13 +4,16 @@ import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { httpError } from '../core/errors.mjs';
 
-/** Write a whole file or nothing: readers never see a partial one. Anything but a string or Buffer becomes JSON. */
-export function atomicWrite(target, value) {
+/**
+ * Write a whole file or nothing: readers never see a partial one. Anything but a string or Buffer becomes JSON.
+ * `durable` also waits for the disk, so the file survives a power cut; that takes milliseconds rather than microseconds.
+ */
+export function atomicWrite(target, value, { durable = false } = {}) {
   fs.mkdirSync(path.dirname(target), { recursive: true });
   const isRaw = typeof value === 'string' || Buffer.isBuffer(value);
   const temporary = `${target}.tmp.${process.pid}.${randomBytes(6).toString('hex')}`;
   try {
-    fs.writeFileSync(temporary, isRaw ? value : JSON.stringify(value, null, 2) + '\n');
+    fs.writeFileSync(temporary, isRaw ? value : JSON.stringify(value, null, 2) + '\n', { flush: durable });
     fs.renameSync(temporary, target);
   } finally {
     try {

@@ -8,7 +8,7 @@ import { el } from './dom.js';
 import { createFooter } from './footer.js';
 import { createInbox } from './inbox.js';
 import { applyReviewFlags, createModel } from './model.js';
-import { createPageState, currentPayload, nextPendingCanvas } from './page-state.js';
+import { CLOSED, createPageState, currentPayload, nextPendingCanvas } from './page-state.js';
 import { createPayloadDrawer } from './payload-drawer.js';
 import { createResetDialog } from './reset-dialog.js';
 import { createSaving } from './saving.js';
@@ -37,12 +37,12 @@ const sidebar = createSidebar({
   startsClosed: !state.model,
   currentId: boot.meta?.id,
   href: wire.href,
-  basePath: boot.basePath,
 });
-const inbox = state.model ? null : createInbox({ href: wire.href, basePath: boot.basePath });
+const inbox = state.model ? null : createInbox({ href: wire.href });
 const saving = createSaving(state, wire, {
   onStatus: () => footer.update(),
   onEdit: () => drawer.update(),
+  onMerged: () => showCanvas(),
 });
 const drawer = createPayloadDrawer({
   getPayload: () => currentPayload(state),
@@ -66,6 +66,7 @@ const footer = createFooter(state, {
   onDismiss: submission.dismiss,
   onSubmit: submission.submit,
   onNext: openNextCanvas,
+  onLoadRevision: () => location.assign(wire.href(boot.meta.id)),
 });
 const topBar = mountTopBar({
   boot,
@@ -97,8 +98,29 @@ async function showCanvas() {
 async function refreshCanvases() {
   state.canvases = await wire.list();
   sidebar.showCanvases(state.canvases);
-  footer.update();
   inbox?.show(state.canvases);
+  await followCanvas(state.canvases.find((canvas) => canvas.id === boot.meta?.id));
+  footer.update();
+}
+
+/** Notice what happened to this canvas elsewhere: in another tab, on another device or from the agent. */
+async function followCanvas(latest) {
+  if (!latest || boot.readonly || state.submitting) return;
+  // The page keeps showing this revision; loading the new one is up to the user.
+  if (latest.currentRev > boot.meta.currentRev) state.newRevision = latest.currentRev;
+  else if (latest.status !== boot.meta.status && CLOSED.includes(latest.status)) await showClosed(latest);
+}
+
+async function showClosed(latest) {
+  saving.keepUnsaved();
+  if (latest.status !== 'archived') {
+    const { draft, submission } = await wire.load();
+    state.model = createModel(boot, submission || draft);
+    state.submission = submission;
+  }
+  boot.meta.status = latest.status;
+  state.readonly = true;
+  await showCanvas();
 }
 
 function openNextCanvas() {
@@ -113,33 +135,30 @@ function resetAnswers() {
   showCanvas();
 }
 
-async function onServerEvent({ event, id, rev }) {
-  // The page keeps showing this revision; loading the new one is up to the user.
-  // The page may have opened on this revision just before its event arrived.
-  if (event === 'canvas.updated' && id === boot.meta?.id && rev > boot.meta.currentRev)
-    saving.setStatus(`Revision v${rev} available`);
-  if (event === 'canvas.archived' && id === boot.meta?.id) {
-    boot.meta.status = 'archived';
-    state.readonly = true;
-    await showCanvas();
-  }
+async function onServerEvent({ event }) {
   if (!event.startsWith('canvas.')) return;
   try {
     await refreshCanvases();
   } catch {}
 }
 
+async function onReconnect() {
+  saving.retry();
+  await onServerEvent({ event: 'canvas.updated' });
+}
+
 async function start() {
+  if (state.model) await saving.restoreUnsaved();
   sidebar.showCanvases(state.canvases);
   if (inbox) workspace.append(inbox.node);
-  wire.events(onServerEvent);
+  wire.events(onServerEvent, onReconnect);
   if (state.model) await showCanvas();
-  else await refreshCanvases();
+  else inbox.show(state.canvases);
   window.__QSHEET_READY__ = true;
 }
 
 start().catch((error) => {
   saving.showError(error);
   inbox?.node.remove();
-  workspace.append(art('sorry', boot.basePath), el('div', 'error-banner', error.message));
+  workspace.append(art('sorry'), el('div', 'error-banner', error.message));
 });

@@ -5,19 +5,38 @@ import { renderMath } from './math.js';
 import { drawMermaid } from './mermaid.js';
 
 const CALLOUT = /^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*/;
+// The source each waiting diagram was written as.
+const sources = new WeakMap();
 const DIAGRAMS = {
   mermaid: { className: 'diagram mermaid', draw: drawMermaid },
   dot: { className: 'diagram graphviz', draw: drawGraphviz },
   graphviz: { className: 'diagram graphviz', draw: drawGraphviz },
 };
 
-/** Turns callouts, diagrams, code and math inside `root` into their finished form. Safe to run twice. */
-export async function enhanceRich(root, boot = {}) {
+/** The part that needs no library: styles callouts and swaps each diagram's source for the panel it is drawn in. */
+export function markRich(root) {
   for (const quote of root.querySelectorAll('blockquote')) markCallout(quote);
-  for (const code of root.querySelectorAll('pre > code')) await enhanceCode(code, boot);
-  await renderMath(root, boot);
+  for (const code of root.querySelectorAll('pre > code')) {
+    const language = languageOf(code);
+    if (!Object.hasOwn(DIAGRAMS, language)) continue;
+    const panel = el('div', `${DIAGRAMS[language].className} is-waiting`);
+    sources.set(panel, code);
+    code.parentElement.replaceWith(panel);
+  }
+}
+
+/** Draws the diagrams, code and math inside `root`, all at once. Safe to run twice. */
+export async function enhanceRich(root, boot = {}) {
+  markRich(root);
+  await Promise.all([
+    ...[...root.querySelectorAll('.diagram.is-waiting')].map((panel) => drawDiagram(panel, boot)),
+    ...[...root.querySelectorAll('pre > code[class*="language-"]')].map((code) => highlight(code, boot)),
+    renderMath(root, boot),
+  ]);
   return root;
 }
+
+const languageOf = (code) => code.className.match(/language-([\w-]+)/)?.[1];
 
 function markCallout(quote) {
   const first = quote.querySelector('p');
@@ -28,26 +47,28 @@ function markCallout(quote) {
   first.innerHTML = first.innerHTML.replace(/^\[!\w+\]\s*/, `<strong>${label}</strong> `);
 }
 
-/** Draws a diagram or highlights code. A failure is reported under the source, which stays readable. */
-async function enhanceCode(code, boot) {
-  const language = code.className.match(/language-([\w-]+)/)?.[1];
-  if (!language) return;
+/** A diagram that can't be drawn goes back to its source, with the reason under it. */
+async function drawDiagram(panel, boot) {
+  const code = sources.get(panel);
+  const language = languageOf(code);
   try {
-    if (Object.hasOwn(DIAGRAMS, language)) await replaceWithDiagram(code, DIAGRAMS[language], boot);
-    else await highlight(code, language, boot);
+    await DIAGRAMS[language].draw(panel, code.textContent, boot);
+    panel.classList.remove('is-waiting');
   } catch (error) {
-    code.parentElement.after(el('div', 'render-error', `${language}: ${error.message}`));
+    const source = el('pre');
+    source.append(code);
+    panel.replaceWith(source);
+    source.after(el('div', 'render-error', `${language}: ${error.message}`));
   }
 }
 
-async function replaceWithDiagram(code, { className, draw }, boot) {
-  const panel = el('div', className);
-  await draw(panel, code.textContent, boot);
-  code.parentElement.replaceWith(panel);
-}
-
-async function highlight(code, language, boot) {
-  const prism = await loadEngine('prism', boot);
-  const grammar = prism.languages[language];
-  if (grammar) code.innerHTML = prism.highlight(code.textContent, grammar, language);
+async function highlight(code, boot) {
+  const language = languageOf(code);
+  try {
+    const prism = await loadEngine('prism', boot);
+    const grammar = prism.languages[language];
+    if (grammar) code.innerHTML = prism.highlight(code.textContent, grammar, language);
+  } catch (error) {
+    code.parentElement.after(el('div', 'render-error', `${language}: ${error.message}`));
+  }
 }

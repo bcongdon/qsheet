@@ -6,7 +6,7 @@ import { button, el } from './dom.js';
  * The sidebar: the way back to the Inbox, then the canvases. Starts with only the pending ones. Call `show` with each
  * new list; the chosen tab stays.
  */
-export function createSidebarList({ currentId, href, basePath }) {
+export function createSidebarList({ currentId, href }) {
   let canvases = [];
   let pendingOnly = true;
   const openInbox = () => (location.href = href());
@@ -26,7 +26,7 @@ export function createSidebarList({ currentId, href, basePath }) {
 
   const filters = el('div', 'rail-filters');
   filters.append(tabs, button('All canvases', openInbox, 'rail-queue-link'));
-  rail.append(head(openInbox, basePath), filters, list);
+  rail.append(head(openInbox), filters, list);
 
   function render() {
     pendingTab.textContent = `Pending (${canvases.filter(isPending).length})`;
@@ -53,10 +53,10 @@ export function createSidebarList({ currentId, href, basePath }) {
   return { node: rail, show };
 }
 
-function head(openInbox, basePath) {
+function head(openInbox) {
   const mark = el('span', 'brand-mark');
   mark.setAttribute('aria-hidden', 'true');
-  mark.append(art('icon', basePath));
+  mark.append(art('icon'));
   const brand = button('qsheet', openInbox, 'brand');
   brand.prepend(mark);
   const node = el('div', 'rail-head');
