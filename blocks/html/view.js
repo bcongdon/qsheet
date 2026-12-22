@@ -11,7 +11,7 @@ const MIN_HEIGHT = 80;
 const MAX_HEIGHT = 4000;
 
 export function mount(block, answer, ctx) {
-  const section = blockSection(block, 'html-block');
+  const section = blockSection(block, 'html-block', { wide: true });
   if (block.label) section.append(el('h2', 'section-title', block.label));
 
   // The frame's origin is opaque, so messages can't be checked by origin. They carry this secret instead.
@@ -27,7 +27,7 @@ export function mount(block, answer, ctx) {
 
   let wasInPage = false;
   window.addEventListener('message', onMessage);
-  reviewHint(section, answer);
+  const syncReview = reviewHint(section, answer);
   return section;
 
   function onMessage(event) {
@@ -56,6 +56,8 @@ export function mount(block, answer, ctx) {
         throw new Error('qsheet payload exceeds 64 KB');
       setAnswer(answer, value, block.default);
       if (meta !== undefined) answer.meta = meta;
+      answer.needs_review = false;
+      syncReview();
       ctx.changed();
     } catch (error) {
       console.error(error);

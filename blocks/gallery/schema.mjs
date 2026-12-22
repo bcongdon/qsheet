@@ -1,7 +1,7 @@
 // Compare pictures and pick a favourite. With `rows` it is a matrix of screens by variants; without, a grid.
 // `value` is a variant's ID, or a list of them when `mode: multi`. Notes are kept beside it.
 import { answerField } from '../../core/answers.mjs';
-import { carryField, defineBlock, isPick } from '../../core/block.mjs';
+import { carryValue, defineBlock, isPick } from '../../core/block.mjs';
 
 const isMulti = (block) => block.mode === 'multi';
 const variantIds = (block) => block.variants.map((variant) => variant.id);
@@ -31,9 +31,14 @@ function validateMatrix(block, check) {
 const keepKeys = (notes, keys) =>
   Object.fromEntries(Object.entries(notes || {}).filter(([key]) => keys.has(key)));
 
+/** Without rows, a variant's one image counts as a row with this ID. */
+export const ONLY_ROW = 'image';
+
 /** Cell notes are keyed `variant:row`. */
 const cellKeys = (block) =>
-  block.variants.flatMap((variant) => block.rows.map((row) => `${variant.id}:${row.id}`));
+  block.variants.flatMap((variant) =>
+    (block.rows ?? [{ id: ONLY_ROW }]).map((row) => `${variant.id}:${row.id}`),
+  );
 
 function imageRef(object, key) {
   return {
@@ -77,18 +82,13 @@ variants:
 
   isValidValue,
 
-  carryAnswer({ oldBlock, block, answer, fresh, revision }) {
-    const carried = carryField({
-      before: oldBlock,
-      after: block,
-      prior: answer,
-      fresh,
-      isValid: (value) => isValidValue(block, value),
-      revision,
-    });
+  carryAnswer(revised) {
+    const { block, answer } = revised;
+    const carried = carryValue(revised, isValidValue);
     // Notes survive even when the pick doesn't, as long as what they are about is still there.
     carried.variant_notes = keepKeys(answer.variant_notes, new Set(variantIds(block)));
-    if (block.rows) carried.cell_notes = keepKeys(answer.cell_notes, new Set(cellKeys(block)));
+    carried.overall_note = answer.overall_note ?? '';
+    if (answer.cell_notes) carried.cell_notes = keepKeys(answer.cell_notes, new Set(cellKeys(block)));
     return carried;
   },
 

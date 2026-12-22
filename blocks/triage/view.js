@@ -65,7 +65,10 @@ export function mount(block, answer, ctx) {
   head.append(toolbar);
   const frame = el('div', 'block-frame');
   frame.append(head, container, emptyNote);
-  const section = blockSection(block, `triage-block triage-layout-${view.layout}`);
+  const section = blockSection(block, `triage-block triage-layout-${view.layout}`, {
+    wide: true,
+    marksParts: true,
+  });
   section.append(frame);
   section.addEventListener('keydown', rowShortcuts(entries, block.actions));
   update();

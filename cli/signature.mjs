@@ -5,6 +5,9 @@ import { createHash } from 'node:crypto';
 // Left out at every depth: what the agent suggests or explains can change without changing the question.
 const UNSIGNED_KEYS = new Set(['default', 'rationale', 'sig', 'line', '_raw', '_bodyLine']);
 
+// Mappings whose keys are names the author made up, so a cell called `line` counts like any other.
+const AUTHOR_NAMED = new Set(['cells', 'options', 'images', 'meta']);
+
 export function hash(value) {
   const isRaw = typeof value === 'string' || ArrayBuffer.isView(value);
   return createHash('sha256')
@@ -24,13 +27,13 @@ function canonical(value) {
   return JSON.stringify(typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : value);
 }
 
-function signedContent(value) {
-  if (Array.isArray(value)) return value.map(signedContent);
+function signedContent(value, { keepAllKeys = false } = {}) {
+  if (Array.isArray(value)) return value.map((item) => signedContent(item));
   if (!value || typeof value !== 'object') return value;
   return Object.fromEntries(
     Object.entries(value)
-      .filter(([key]) => !UNSIGNED_KEYS.has(key))
-      .map(([key, item]) => [key, signedContent(item)]),
+      .filter(([key]) => keepAllKeys || !UNSIGNED_KEYS.has(key))
+      .map(([key, item]) => [key, signedContent(item, { keepAllKeys: AUTHOR_NAMED.has(key) })]),
   );
 }
 

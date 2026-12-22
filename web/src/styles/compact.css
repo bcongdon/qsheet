@@ -90,11 +90,11 @@
 .matrix-sheet .section-note {
   font-size: 12px;
 }
-.matrix-sheet > :is(.choice-block, .draft-block, .general-note) {
+.matrix-sheet > :is(.is-narrow, .general-note) {
   max-width: none;
 }
 /* There is no margin for a mark to sit in. */
-.matrix-sheet > :is(.draft-block, .gallery-block)::before {
+.matrix-sheet > .has-mark::before {
   content: none;
 }
 .matrix-sheet .general-note {

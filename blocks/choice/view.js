@@ -71,8 +71,8 @@ export function mount(block, answer, ctx) {
       disabled: !!ctx.readonly,
       onInput(text) {
         answer.other_text = text;
-        // Typing here picks Other, so nobody has to click it first.
-        if (text && !activeClass(answer, 'other')) pick('other');
+        // Typing here picks Other, or confirms it as a suggestion, so nobody has to click it first.
+        if (text && activeClass(answer, 'other') !== 'active-user') pick('other');
         else ctx.changed();
       },
     });

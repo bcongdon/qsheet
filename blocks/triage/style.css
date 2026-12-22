@@ -103,9 +103,8 @@
 .triage-list .triage-row.needs-review {
   background: color-mix(in srgb, var(--warn-bg) 45%, transparent);
 }
-/* Rows on a read-only page don't light up. A flagged row keeps its amber on hover, unless it is on a stripe. */
-.sheet:not(.is-readonly) .triage-list .triage-row:not(.needs-review):hover,
-.triage-list .triage-row.needs-review:where(:nth-child(even of .triage-row:not([hidden]))):hover {
+/* Rows on a read-only page don't light up. A flagged row keeps its amber on hover. */
+.sheet:not(.is-readonly) .triage-list .triage-row:not(.needs-review):hover {
   background: var(--row-hover);
 }
 /* Actions sit on the title's line, so they stay put when the text under it grows. */
@@ -229,14 +228,15 @@
 .triage-table .triage-row:focus-visible td {
   background: var(--accent-soft);
 }
-.triage-table .triage-row:hover td {
+/* As in a list, rows on a read-only page don't light up. :where() leaves these as strong as the fills around them. */
+:where(.sheet:not(.is-readonly)) .triage-table .triage-row:hover td {
   background: color-mix(in srgb, var(--sheet-subtle) 70%, transparent);
 }
 .triage-table .triage-row.needs-review td {
   background: color-mix(in srgb, var(--warn-bg) 45%, transparent);
 }
-.triage-table .triage-row.needs-review:hover td {
-  background: color-mix(in srgb, var(--warn-bg) 80%, var(--warn-border));
+:where(.sheet:not(.is-readonly)) .triage-table .triage-row.needs-review:hover td {
+  background: var(--warn-bg);
 }
 /* Hidden rows collapse instead of leaving layout, so column widths stay put as filters and answers change. */
 .triage-table > tbody[hidden] {

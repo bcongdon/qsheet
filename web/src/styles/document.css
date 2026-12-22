@@ -151,10 +151,8 @@ code:not(pre code) {
   font-size: 15px;
   line-height: 1.55;
 }
-.callout strong:first-child {
-  margin-right: 10px;
-}
 .callout > p:first-child > strong:first-child {
+  margin-right: 10px;
   color: var(--note-ink);
 }
 .callout-warning {
@@ -176,8 +174,7 @@ code:not(pre code) {
   border-left-color: var(--accent);
   background: color-mix(in srgb, var(--accent-soft) 55%, var(--sheet));
 }
-:is(.callout-tip, .callout-important) > p:first-child > strong:first-child,
-:is(.callout-tip, .callout-important) strong:first-child {
+:is(.callout-tip, .callout-important) > p:first-child > strong:first-child {
   color: var(--accent-text);
 }
 
@@ -235,8 +232,8 @@ code:not(pre code) {
   color: var(--ink-secondary);
   font-size: 14px;
 }
-/* Questions and notes end where prose ends. Triage and galleries keep the full column. */
-.sheet > :is(.choice-block, .draft-block, .general-note) {
+/* Questions and notes end where prose ends, unless the block asks for the full column (blockSection's `wide`). */
+.sheet > :is(.is-narrow, .general-note) {
   max-width: var(--measure);
 }
 .general-note {
@@ -266,15 +263,14 @@ code:not(pre code) {
 /*
  * Marks in the left margin, level with the block's title: an accent dot when the reviewer changed the answer, an amber "~"
  * when the agent changed the question. They sit outside the text column so nothing moves when one appears.
- * Triage marks each row instead. A draft flags its own box, so the block reads the state from there. When both apply, "~" wins.
+ * A block that marks its parts instead, as triage does its rows, has no mark of its own (blockSection's `marksParts`).
+ * The changed state may be on the block or on a box directly inside it. When both apply, "~" wins.
  * :where() keeps these weak, so compact.css and a block's own styles can adjust them.
  */
-.choice-block,
-.draft-block,
-.gallery-block {
+.has-mark {
   position: relative;
 }
-:where(.choice-block, .draft-block, .gallery-block)::before {
+:where(.has-mark)::before {
   position: absolute;
   left: -18px;
   top: 1px;
@@ -282,11 +278,7 @@ code:not(pre code) {
   font: 700 15px/1.2 var(--font-mono);
   text-align: center;
 }
-:where(
-  .choice-block.is-overridden,
-  .gallery-block.is-overridden,
-  .draft-block:has(> .md-box.is-overridden)
-)::before {
+:where(.has-mark:is(.is-overridden, :has(> .is-overridden)))::before {
   content: '';
   left: -15px;
   top: 9px;
@@ -295,7 +287,7 @@ code:not(pre code) {
   border-radius: 50%;
   background: var(--accent);
 }
-:where(.choice-block, .draft-block, .gallery-block).needs-review::before {
+:where(.has-mark).needs-review::before {
   content: '~';
   left: -18px;
   top: 1px;

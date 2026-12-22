@@ -1,6 +1,6 @@
 // Text the agent wrote for the user to edit, with a Markdown preview and a diff against the original.
 import { el, button } from '../../web/src/dom.js';
-import { setAnswer } from '../../core/answers.mjs';
+import { answerField, setAnswer } from '../../core/answers.mjs';
 import { renderMarkdown } from '../../web/src/markdown.js';
 import { blockSection, reviewHint } from '../../web/src/answer-ui.js';
 import { lineDiff } from './line-diff.js';
@@ -48,7 +48,7 @@ export function mount(block, answer, ctx) {
 
   const section = blockSection(block, 'draft-block');
   section.append(el('h2', 'section-title', block.label), box);
-  reviewHint(section, answer);
+  const syncReview = reviewHint(section, answer);
   section.addEventListener('keydown', onKeydown);
   syncEdited();
   show(ctx.readonly ? 'Preview' : 'Write');
@@ -86,7 +86,13 @@ export function mount(block, answer, ctx) {
 
   function recordEdit() {
     setAnswer(answer, textarea.value, block.default);
+    answer.needs_review = false;
+    update();
+  }
+
+  function update() {
     syncEdited();
+    syncReview();
     ctx.changed();
   }
 
@@ -107,9 +113,12 @@ export function mount(block, answer, ctx) {
     textarea.focus();
   }
 
+  /** Back to how the draft arrived: the agent's text, untouched, and flagged if this revision changed it. */
   function reset() {
     textarea.value = block.default || '';
-    recordEdit();
+    Object.assign(answer, answerField(textarea.value, block.default));
+    answer.needs_review = !!ctx.review?.[block.id];
+    update();
     show(mode);
   }
 

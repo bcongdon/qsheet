@@ -1,7 +1,7 @@
 // A list of rows, each needing an action. The answer is `{ rows: { [row id]: { action, note } } }`, with
 // `action` and `note` both attributed fields. Rows are signed one by one, so editing one leaves the other
 // answers alone.
-import { answerField } from '../../core/answers.mjs';
+import { answerField, isEmpty } from '../../core/answers.mjs';
 import { acceptField, carryField, defineBlock, isPick } from '../../core/block.mjs';
 import { badRequest } from '../../core/errors.mjs';
 
@@ -111,6 +111,9 @@ rows:
   },
 
   isValidValue,
+
+  isAnswered: (block, answer) =>
+    block.rows.every((row) => row.disabled || !isEmpty(answer?.rows[row.id]?.action.value)),
 
   acceptAnswer(block, answer) {
     const rows = { ...answer.rows };

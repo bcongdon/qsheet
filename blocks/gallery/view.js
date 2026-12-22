@@ -31,12 +31,14 @@ export const fillsPage = (block) => !!block.rows;
 export function mount(block, answer, ctx) {
   const state = createState(block);
   answer.variant_notes ||= {};
-  if (state.isMatrix) answer.cell_notes ||= {};
+  if (block.allow_cell_notes || state.isMatrix) answer.cell_notes ||= {};
   answer.overall_note ||= '';
   // The agent needs the order to know which variant "Option B" in a note means.
   if (state.blind) answer.blind_order = [...state.shuffledOrder];
 
-  const section = blockSection(block, `gallery-block${state.isMatrix ? ' matrix-block' : ''}`);
+  const section = blockSection(block, `gallery-block${state.isMatrix ? ' matrix-block' : ''}`, {
+    wide: true,
+  });
 
   // Every part gets this one object. The parts call each other through it, but only in response to events,
   // so the order they're created in doesn't matter.

@@ -5,7 +5,3 @@
   border-radius: 6px;
   background: var(--sheet);
 }
-/* Unlike the other blocks, a widget the agent changed is marked with a bar. */
-.html-block.needs-review {
-  border-left: 3px solid var(--warn-border);
-}

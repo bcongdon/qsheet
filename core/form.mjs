@@ -2,7 +2,6 @@
 // this, so what the page shows and what gets saved can't disagree. An answer is `{ type, ... }`; the rest of
 // its shape belongs to its block's schema.
 import { schemas } from '../blocks/schemas.mjs';
-import { isEmpty } from './answers.mjs';
 
 export function initialBlocks(document) {
   return Object.fromEntries(
@@ -58,7 +57,7 @@ export function buildResponse({
 
 export function missingRequired(document, blocks) {
   return document.blocks
-    .filter((block) => block.required && isEmpty(blocks[block.id]?.value))
+    .filter((block) => block.required && !schemas[block.type].isAnswered(block, blocks[block.id]))
     .map((block) => block.id);
 }
 

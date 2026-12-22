@@ -272,10 +272,16 @@
   font-size: 11.5px;
 }
 
-/* Cards. gallery/view.js sets the number of columns inline. */
+/* Cards. grid.js sets --columns. */
 .gallery-1d-grid {
   display: grid;
+  grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
   gap: 16px;
+}
+@media (max-width: 650px) {
+  .gallery-1d-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .gallery-1d-card {
   min-width: 0;

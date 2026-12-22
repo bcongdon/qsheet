@@ -1,6 +1,6 @@
 // Pick one option, or several. `value` is the option's value, or a list of them when `mode: multi`.
 import { answerField } from '../../core/answers.mjs';
-import { defineBlock, isPick } from '../../core/block.mjs';
+import { carryValue, defineBlock, isPick } from '../../core/block.mjs';
 
 const OTHER = 'other';
 
@@ -10,6 +10,8 @@ function allowedValues(block) {
   const values = block.options.map((option) => option.value);
   return block.allow_other ? [...values, OTHER] : values;
 }
+
+const isValidValue = (block, value) => isPick(value, allowedValues(block), isMulti(block));
 
 export default defineBlock({
   type: 'choice',
@@ -34,7 +36,14 @@ default: canary`,
 
   initialAnswer: (block) => answerField(block.default ?? (isMulti(block) ? [] : null), block.default),
 
-  isValidValue: (block, value) => isPick(value, allowedValues(block), isMulti(block)),
+  isValidValue,
+
+  carryAnswer(revised) {
+    const carried = carryValue(revised, isValidValue);
+    // The user's own words stay even when the pick beside them doesn't.
+    const { other_text: otherText } = revised.answer;
+    return otherText ? { ...carried, other_text: otherText } : carried;
+  },
 
   summarize: (id, answer, summary) => summary.answer(summary.code(id), answer, answer.other_text),
 });

@@ -3,8 +3,10 @@ import { el, inputFocus } from './dom.js';
 import { confirmedValues, setAnswer, toggleMulti } from '../../core/answers.mjs';
 
 /** The outer element every block starts with. The page finds a block by its `data-block-id`. */
-export function blockSection(block, className) {
+export function blockSection(block, className, { wide = false, marksParts = false } = {}) {
   const section = el('section', `section ${className}`);
+  section.classList.toggle('is-narrow', !wide);
+  section.classList.toggle('has-mark', !marksParts);
   section.dataset.blockId = block.id;
   return section;
 }

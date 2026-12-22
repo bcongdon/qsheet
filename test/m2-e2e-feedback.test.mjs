@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { browserFixture, screenshot, root } from './browser-helper.mjs';
+import { initialBlocks } from '../cli/store.mjs';
 import { accentTokens, contrast } from '../web/src/accent.js';
 
 const open = async (page, base, id) => {
@@ -315,6 +316,7 @@ test(
     for (const query of [
       '.triage-list .triage-row',
       '.triage-table tbody.triage-row',
+      '.triage-table .triage-row td',
       '.seg-btn:disabled',
       '.matrix-opt:disabled',
       '.radio-row:disabled',
@@ -338,3 +340,156 @@ test(
     assert.deepEqual(errors, []);
   },
 );
+
+/** Opens a page whose every question was answered in v1 and changed in v2, so all of it is flagged. */
+async function openFlagged(page, base, store) {
+  const source = (word) => `---
+title: Flagged
+---
+\`\`\`qsheet:draft
+id: reply
+label: ${word} reply
+---
+Suggested text
+\`\`\`
+
+\`\`\`qsheet:html
+id: widget
+label: ${word} widget
+default: 1
+---
+<button onclick="qsheet.setValue(2)">Two</button>
+\`\`\`
+
+\`\`\`qsheet:triage
+id: list
+actions: [keep, drop]
+rows:
+  - { id: odd, cells: { task: ${word} odd }, default: keep }
+  - { id: even, cells: { task: ${word} even }, default: keep }
+  - { id: plain, cells: { task: Same }, default: keep }
+\`\`\`
+
+\`\`\`qsheet:triage
+id: table
+layout: table
+columns: [{ key: task, label: Task }]
+actions: [keep, drop]
+rows:
+  - { id: flagged, cells: { task: ${word} row }, default: keep }
+  - { id: plain, cells: { task: Same }, default: keep }
+\`\`\`
+`;
+  const { meta, document } = store.create(source('Old'));
+  const blocks = initialBlocks(document);
+  Object.assign(blocks.reply, { value: 'My text', untouched: false });
+  Object.assign(blocks.widget, { value: 3, untouched: false });
+  store.saveDraft(meta.id, { blocks });
+  store.update(meta.id, source('New'));
+  await open(page, base, meta.id);
+}
+
+test(
+  'answering a draft or widget the agent changed clears its mark, and Reset brings it back',
+  { timeout: 60000 },
+  async (t) => {
+    const { page, base, store, errors } = await browserFixture(t, { example: 'every-state.md', all: false });
+    await openFlagged(page, base, store);
+    const block = (id) => page.locator(`[data-block-id="${id}"]`);
+    const isFlagged = async (id) => {
+      const marked = await block(id).evaluate((node) => node.classList.contains('needs-review'));
+      assert.equal(await block(id).locator('.review-hint').isVisible(), marked, `${id} hint`);
+      return marked;
+    };
+    const answer = async (id) => JSON.parse(await page.locator('#jsonPreview').textContent()).blocks[id];
+    assert.deepEqual([await isFlagged('reply'), await isFlagged('widget')], [true, true]);
+
+    await block('reply').locator('textarea').fill('Better text');
+    assert.equal(await isFlagged('reply'), false);
+    assert.equal((await answer('reply')).needs_review, false);
+    await block('widget').locator('iframe').contentFrame().getByRole('button').click();
+    await page.waitForFunction(() => /"value": 2/.test(document.querySelector('#jsonPreview').textContent));
+    assert.equal(await isFlagged('widget'), false);
+
+    // The draft's own Reset, which also makes the text the agent's again rather than a confirmed suggestion.
+    await block('reply').getByRole('button', { name: 'Reset' }).click();
+    assert.equal(await isFlagged('reply'), true);
+    assert.deepEqual(
+      [(await answer('reply')).value, (await answer('reply')).untouched],
+      ['Suggested text', true],
+    );
+    await block('reply').locator('textarea').fill('Again');
+    await page.locator('.sticky-footer').getByRole('button', { name: 'Reset', exact: true }).click();
+    await page.locator('.confirm-dialog').getByRole('button', { name: 'Reset', exact: true }).click();
+    await page.waitForFunction(() => document.querySelectorAll('.section.needs-review').length === 2);
+    assert.deepEqual([await isFlagged('reply'), await isFlagged('widget')], [true, true]);
+    assert.deepEqual(errors, []);
+  },
+);
+
+test('typing beside a suggested Other confirms it', { timeout: 60000 }, async (t) => {
+  const { page, base, store } = await browserFixture(t, { example: 'every-state.md', all: false });
+  const { meta } = store.create(
+    '```qsheet:choice\nid: place\nprompt: Where?\nallow_other: true\noptions: [{value: a, label: A}]\ndefault: other\n```\n',
+  );
+  await open(page, base, meta.id);
+  await page.locator('.other-input').fill('The roof');
+  const { place } = JSON.parse(await page.locator('#jsonPreview').textContent()).blocks;
+  assert.deepEqual([place.value, place.untouched, place.other_text], ['other', false, 'The roof']);
+});
+
+test('flagged questions wear an amber "~" and stay amber on hover', { timeout: 60000 }, async (t) => {
+  const { page, base, store } = await browserFixture(t, { example: 'every-state.md', all: false });
+  await openFlagged(page, base, store);
+  const widget = await page.locator('.html-block').evaluate((node) => {
+    const mark = getComputedStyle(node, '::before');
+    return [getComputedStyle(node).borderLeftWidth, mark.content, mark.position];
+  });
+  assert.deepEqual(widget, ['0px', '"~"', 'absolute']);
+
+  const fill = (selector) =>
+    page.locator(selector).evaluate((node) => {
+      // Painting the color gives plain numbers, whatever notation the browser reports a mix in.
+      const context = document.createElement('canvas').getContext('2d');
+      for (const color of ['#fff', getComputedStyle(node).backgroundColor]) {
+        context.fillStyle = color;
+        context.fillRect(0, 0, 1, 1);
+      }
+      return [...context.getImageData(0, 0, 1, 1).data.slice(0, 3)];
+    });
+  const restAndHover = async (selector) => {
+    await page.mouse.move(1, 1);
+    const rest = await fill(selector);
+    await page.locator(selector).hover();
+    return [rest, await fill(selector)];
+  };
+  for (const id of ['odd', 'even']) {
+    const [rest, hover] = await restAndHover(`.triage-list [data-row-id="${id}"]`);
+    assert.deepEqual(hover, rest, id);
+  }
+  const [rest, hover] = await restAndHover(
+    '.triage-table [data-row-id="flagged"] .triage-main td:first-child',
+  );
+  const step = Math.max(...rest.map((channel, index) => Math.abs(channel - hover[index])));
+  assert.ok(step > 0 && step < 20, `${rest} to ${hover}`);
+});
+
+test('in a callout only the label takes the accent colour', { timeout: 60000 }, async (t) => {
+  const { page, base, store } = await browserFixture(t, { example: 'every-state.md', all: false });
+  const kinds = ['TIP', 'IMPORTANT', 'NOTE', 'WARNING'];
+  const callout = (kind) => `> [!${kind}]\n> First.\n>\n> **Bold** opens this one.\n`;
+  const { meta } = store.create(kinds.map(callout).join('\n'));
+  await open(page, base, meta.id);
+  const looks = await page.locator('.callout').evaluateAll((callouts) =>
+    callouts.map((node) => {
+      const look = (element) => [getComputedStyle(element).color, getComputedStyle(element).marginRight];
+      const [label, bold] = [...node.querySelectorAll('strong')].map(look);
+      return { label, bold, text: getComputedStyle(node).color };
+    }),
+  );
+  assert.equal(looks.length, kinds.length);
+  for (const { label, bold, text } of looks) {
+    assert.notEqual(label[0], text);
+    assert.deepEqual(bold, [text, '0px']);
+  }
+});

@@ -35,8 +35,9 @@ The default export is `defineBlock({ ... })` from `core/block.mjs`. `type`, `exa
 | `initialAnswer(block)` | The answer before the user touches anything. Build fields with `answerField(value, default)` so attribution works. `type` is added for you. |
 | `rawBody` | Optional. The field that receives the text below a `---` line, such as `'default'` for drafts. |
 | `isValidValue(block, value)` | Whether a value is one this block could produce. Used on submitted answers, and to decide if an old one survives a revision. `null` means unanswered and is always valid. By default, any JSON up to 64 KB. `isPick` covers choosing from a list. |
+| `isAnswered(block, answer)` | Whether a `required` block has been answered. By default, when its value isn't empty. |
 | `acceptAnswer(block, answer)` | Checks a submitted answer and returns it with attribution recomputed. Throws `badRequest(...)` (`core/errors.mjs`) if it's malformed. Never trust what the browser says about who chose what. |
-| `carryAnswer({ oldBlock, block, answer, fresh, revision })` | The answer to start a new revision with. `fresh` is its initial answer and `revision` the one `answer` is from. Use `carryField` for each field. |
+| `carryAnswer({ oldBlock, block, answer, fresh, revision })` | The answer to start a new revision with. `fresh` is its initial answer and `revision` the one `answer` is from. Use `carryField` for each field, or `carryValue` for the block's own. Keep anything else the user typed. |
 | `signedParts(block)` | `[{ part, content }]` for parts that are reviewed one by one. Each `part` gets a `sig` computed from `content`, for `carryAnswer` to compare. The block itself always has one. |
 | `fields(answer)` | The attributed fields inside an answer, for counting. Most blocks have one, the answer itself; triage has two per row. |
 | `reviewedParts(answer)` | `{ [part id]: field }` when parts are flagged "needs review" one by one, as triage rows are. `null`, the default, when the whole answer is. |
@@ -64,7 +65,7 @@ Use what's already there so a new block looks and behaves like the others:
 | From | Use |
 |---|---|
 | `web/src/dom.js` | `el`, `button` |
-| `web/src/answer-ui.js` | `blockSection`: the outer element. `pickOption` and `syncOption`: record a click on an option, and show how it stands. `textField`: a labelled one-line field. `reviewHint`: "Changed in this revision". `notAShortcut`: whether to ignore a key press. |
+| `web/src/answer-ui.js` | `blockSection`: the outer element, as wide as prose and with the shared marks in the margin. Pass `{ wide: true }` for the full column, `{ marksParts: true }` if parts carry their own marks. Toggle `is-overridden` on it when the user changes the answer. `pickOption` and `syncOption`: record a click on an option, and show how it stands. `textField`: a labelled one-line field. `reviewHint`: "Changed in this revision". `notAShortcut`: whether to ignore a key press. |
 | `core/answers.mjs` | `setAnswer`, for answers that aren't a pick from options. Also set `answer.needs_review = false`; `pickOption` does both. `isModified`: whether to show the "you changed this" mark. |
 | `web/src/markdown.js` | `renderInline`, `renderMarkdown` |
 | `web/src/styles/tokens.css` | Color tokens |

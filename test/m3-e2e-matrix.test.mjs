@@ -225,3 +225,114 @@ test(
     assert.deepEqual(errors, []);
   },
 );
+
+/** Opens a page with one card gallery per ID, each of three variants called A, B and C. */
+async function openGalleries({ page, store, base }, ids, extra = '') {
+  const image = (color) =>
+    `data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='300' height='500'><rect width='300' height='500' fill='${color}'/></svg>`;
+  const variants = ['tan', 'pink', 'gold'].map(
+    (color, index) => `  - { id: ${'ABC'[index]}, label: ${color}, src: "${image(color)}" }`,
+  );
+  const gallery = (id) =>
+    `\`\`\`qsheet:gallery\nid: ${id}\nallow_unblind: true\nallow_cell_notes: true\n${extra}variants:\n${variants.join('\n')}\n\`\`\`\n`;
+  const { meta } = store.create(`# Galleries\n\n${ids.map(gallery).join('\n')}`);
+  await page.goto(`${base}/c/${meta.id}`);
+  await page.waitForFunction(() => window.__QSHEET_READY__ === true);
+}
+
+test('with nothing focused, a shortcut reaches one gallery only', { timeout: 60000 }, async (t) => {
+  const fixture = await browserFixture(t, { example: 'matrix-32.md', all: false });
+  const { page } = fixture;
+  await openGalleries(fixture, ['one', 'two', 'three']);
+  const gallery = (id) => page.locator(`[data-block-id="${id}"]`);
+  const pressB = async () => {
+    await page.evaluate(() => document.activeElement.blur());
+    await page.keyboard.press('b');
+    return page
+      .locator('.gallery-block')
+      .evaluateAll((all) =>
+        all
+          .filter(
+            (node) => node.querySelector('[data-focus-key="blind"]').getAttribute('aria-pressed') === 'true',
+          )
+          .map((node) => node.dataset.blockId),
+      );
+  };
+  assert.deepEqual(await pressB(), ['one']);
+  assert.deepEqual(await pressB(), []);
+  // Nothing has had focus yet, so it goes by what is in view.
+  await gallery('three').evaluate((node) => node.scrollIntoView({ block: 'start' }));
+  assert.deepEqual(await pressB(), ['three']);
+  assert.deepEqual(await pressB(), []);
+  // The last one focused keeps the shortcuts, even scrolled out of view.
+  await gallery('two').locator('.shot-card').first().focus();
+  await gallery('one').evaluate((node) => node.scrollIntoView({ block: 'start' }));
+  assert.deepEqual(await pressB(), ['two']);
+  assert.deepEqual(await pressB(), []);
+  // An open lightbox has them until it closes.
+  await gallery('three').locator('.shot-card').first().click();
+  await page.evaluate(() => document.activeElement.blur());
+  await page.keyboard.press('c');
+  assert.equal(await page.locator('.lightbox-backdrop').count(), 1);
+  assert.equal(await page.locator('.lb-pane').count(), 2);
+});
+
+test('the pinned variant stays pinned when blind labels are switched', { timeout: 60000 }, async (t) => {
+  const fixture = await browserFixture(t, { example: 'matrix-32.md', all: false });
+  const { page } = fixture;
+  await openGalleries(fixture, ['one']);
+  const shown = () =>
+    page.locator('.lb-pane img').evaluateAll((images) => images.map((image) => image.dataset.variantId));
+  // The shuffle depends on the canvas ID, so try every pin: at least one moves unless the order is unchanged.
+  for (const index of [0, 1, 2]) {
+    await page.locator('.shot-card').nth(index).focus();
+    await page.keyboard.press('c');
+    const before = await shown();
+    for (let press = 0; press < 2; press++) {
+      await page.keyboard.press('b');
+      assert.deepEqual(await shown(), before);
+    }
+    await page.keyboard.press('Escape');
+  }
+});
+
+test('Save on a screenshot note returns focus to the screenshot', { timeout: 60000 }, async (t) => {
+  const fixture = await browserFixture(t, { example: 'matrix-32.md', all: false });
+  const { page } = fixture;
+  await openGalleries(fixture, ['one']);
+  const card = page.locator('.shot-card').nth(1);
+  const save = page.getByRole('button', { name: 'Save', exact: true });
+  const isFocused = (locator) => locator.evaluate((node) => node === document.activeElement);
+  const write = async (text) => {
+    await card.focus();
+    await page.keyboard.press('n');
+    await page.keyboard.type(text);
+  };
+  await write('By mouse');
+  await save.click();
+  assert.equal(await isFocused(card), true);
+  assert.equal(await page.locator('.cell-note-editor').count(), 0);
+  await write(', by keyboard');
+  await page.keyboard.press('Tab');
+  assert.equal(await isFocused(save), true);
+  await page.keyboard.press('Enter');
+  assert.equal(await isFocused(card), true);
+  assert.equal(await page.locator('.cell-note-strip:visible').innerText(), 'By mouse, by keyboard');
+  // Leaving the editor altogether still closes it.
+  await write('!');
+  await page.locator('.variant-note-input').first().focus();
+  assert.equal(await page.locator('.cell-note-editor').count(), 0);
+});
+
+test('gallery cards go to one column on a phone', { timeout: 60000 }, async (t) => {
+  const fixture = await browserFixture(t, { example: 'matrix-32.md', all: false });
+  const { page } = fixture;
+  await openGalleries(fixture, ['one'], 'columns: 2\n');
+  const columns = () =>
+    page
+      .locator('.gallery-1d-card')
+      .evaluateAll((cards) => new Set(cards.map((card) => card.getBoundingClientRect().left)).size);
+  assert.equal(await columns(), 2);
+  await page.setViewportSize({ width: 480, height: 800 });
+  assert.equal(await columns(), 1);
+});

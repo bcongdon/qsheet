@@ -27,12 +27,13 @@ const commands = {
   doctor: runDoctor,
 };
 
+const listedCommands = Object.keys(commands).filter((name) => name !== 'render');
+
 const HELP = `qsheet ${VERSION}: a decision canvas for agents
 
-Usage: qsheet <${Object.keys(commands).join('|')}> [arguments]
+Usage: qsheet <${listedCommands.join('|')}> [arguments]
 
 Create: qsheet create review.md --json
-Static: qsheet render review.md --static -o review.html
 Watch: qsheet watch <id> --once --quiet-start --since-rev 1
 Accent: qsheet config set accent "#2563eb"   (qsheet config unset accent restores the default)`;
 
@@ -144,13 +145,9 @@ function archive({ args: [id], store }) {
   console.log(`Archived ${id}`);
 }
 
-async function render({ args: [file], options }) {
-  if (!file || !options.o) throw new Error('Usage: qsheet render <file|-> --static -o <out.html>');
-  // Not written yet; README.md says so.
-  const { compileStatic } = await import('./static-compiler.mjs');
-  const output = path.resolve(options.o);
-  await compileStatic(readSource(file), { ...options, output, assetRoot: assetRootFor(file, options) });
-  console.log(output);
+/** Planned in SPEC.md, so it gets a better answer than "Unknown command". */
+function render() {
+  throw new Error('qsheet render (a standalone HTML file) is not available yet. Use qsheet create instead.');
 }
 
 async function serve({ options, config }) {

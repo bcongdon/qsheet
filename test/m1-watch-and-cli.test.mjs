@@ -5,7 +5,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { startDaemon } from '../cli/daemon.mjs';
 import { Store, initialBlocks } from '../cli/store.mjs';
+import { isFunneledBy } from '../cli/tailscale.mjs';
 
 const bin = fileURLToPath(new URL('../bin/qsheet.mjs', import.meta.url));
 const page = `---
@@ -49,9 +51,9 @@ function submit(store, canvas) {
   });
 }
 
-/** Starts `qsheet watch` with no daemon to reach: nothing listens on port 1. */
-function watch(dir, args) {
-  const child = spawn(process.execPath, [bin, 'watch', ...args, '--store', dir, '--port', '1'], {
+/** Starts `qsheet watch`, by default with no daemon to reach: nothing listens on port 1. */
+function watch(dir, args, port = 1) {
+  const child = spawn(process.execPath, [bin, 'watch', ...args, '--store', dir, '--port', String(port)], {
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   const output = { stdout: '', stderr: '' };
@@ -94,6 +96,58 @@ test('--all sees multiple canvases without polling', async () => {
   assert.equal(code, 0, stderr);
   const ids = parseLines(stdout).map((event) => event.id);
   assert.deepEqual(new Set(ids), new Set([canvas.meta.id, other.meta.id]));
+});
+
+test('--session reports drafts saved in that session and no other', { timeout: 10000 }, async (t) => {
+  const store = new Store(tempDir());
+  const [mine, other] = ['mine', 'other'].map((session) => store.create(page, { session }));
+  const server = await startDaemon({ store, port: 0 });
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const { port } = server.address();
+  const args = ['--all', '--session', 'mine', '--events', 'draft', '--once', '--timeout', '3'];
+  const { ended } = watch(store.root, args, port);
+  // Saves again and again, because nothing says when the watch has connected.
+  const save = ({ meta }) =>
+    fetch(`http://127.0.0.1:${port}/api/canvases/${meta.id}/draft`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', 'X-Qsheet-Request': '1' },
+      body: JSON.stringify({ rev: 1, blocks: {} }),
+    });
+  const saving = setInterval(() => save(other).then(() => save(mine)), 100);
+  const { stdout, stderr } = await ended;
+  clearInterval(saving);
+  assert.equal(stderr, '');
+  assert.deepEqual(parseLines(stdout), [{ event: 'draft', id: mine.meta.id, rev: 1, session: 'mine' }]);
+});
+
+test('only a funnel that leads to the qsheet port counts as public', () => {
+  // The shape of `tailscale funnel status --json`: `HTTPS: true` is there whether or not anything is public.
+  const status = (allowed, target = 'http://127.0.0.1:4242') => ({
+    TCP: { 443: { HTTPS: true }, 8443: { HTTPS: true } },
+    Web: {
+      'mini.example.ts.net:443': { Handlers: { '/': { Proxy: 'http://127.0.0.1:9000' } } },
+      'mini.example.ts.net:8443': { Handlers: { '/': { Path: '/srv' }, '/q': { Proxy: target } } },
+    },
+    ...(allowed ? { AllowFunnel: allowed } : {}),
+  });
+  const qsheetHost = { 'mini.example.ts.net:8443': true };
+  assert.equal(isFunneledBy(status(), 4242), false);
+  assert.equal(isFunneledBy(status({ 'mini.example.ts.net:443': true }), 4242), false);
+  assert.equal(isFunneledBy(status({ 'mini.example.ts.net:8443': false }), 4242), false);
+  assert.equal(isFunneledBy(status(qsheetHost), 4242), true);
+  assert.equal(isFunneledBy(status(qsheetHost, 'http://localhost:4242/base'), 4242), true);
+  assert.equal(isFunneledBy(status(qsheetHost, 'http://127.0.0.1:42420'), 4242), false);
+  assert.equal(isFunneledBy({ Foreground: { session: status(qsheetHost) } }, 4242), true);
+  assert.equal(isFunneledBy({}, 4242), false);
+});
+
+test('render says it is not available yet, and the help leaves it out', () => {
+  const qsheet = (...args) =>
+    spawnSync(process.execPath, [bin, ...args, '--store', tempDir()], { encoding: 'utf8' });
+  const { status, stderr } = qsheet('render', 'review.md', '--static', '-o', 'review.html');
+  assert.equal(status, 1);
+  assert.match(stderr, /^qsheet render .*not available yet/);
+  assert.doesNotMatch(qsheet('--help').stdout, /render/);
 });
 
 test('CLI validates then creates without daemon and reads delta summary', () => {
