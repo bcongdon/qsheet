@@ -30,7 +30,7 @@ export function mountRail(canvases, current, {href,onInbox,onTheme,onCollapse}) 
       link.setAttribute('aria-label',[canvas.title,canvas.session,caption(canvas),canvas.status].filter(Boolean).join(', '));
       link.append(title,el('span','rail-item-meta',railCaption(canvas)));list.append(link);
     }
-    if(!items.length)list.append(el('p','rail-item-meta','No pending canvases'));
+    if(!items.length)list.append(el('p','rail-item-meta rail-empty',pendingOnly?'No pending canvases':'No canvases yet'));
   }
   render();return rail;
 }

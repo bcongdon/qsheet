@@ -110,3 +110,19 @@ test('copying the payload confirms on the button without resizing it',{timeout:6
   await page.locator('.copy-btn:not(.is-copied)').waitFor();
   assert.deepEqual(errors,[]);
 });
+
+test('the sidebar stays open or closed across pages; narrow screens start closed and leave the choice alone',{timeout:60000},async t=>{
+  const {page,base,c,errors}=await browserFixture(t);
+  const collapsed=()=>page.locator('.app-shell').evaluate(n=>n.classList.contains('rail-collapsed')),inbox=async()=>{await page.goto(base+'/');await page.waitForFunction(()=>window.__QSHEET_READY__===true);};
+  assert.equal(await collapsed(),false);await inbox();assert.equal(await collapsed(),true);
+  await open(page,base,c.meta.id);await page.locator('#railToggleBtn').click();assert.equal(await collapsed(),true);
+  await open(page,base,c.meta.id);assert.equal(await collapsed(),true);
+  await page.evaluate(()=>document.activeElement.blur());await page.keyboard.press('[');assert.equal(await collapsed(),false);
+  await open(page,base,c.meta.id);assert.equal(await collapsed(),false);await inbox();assert.equal(await collapsed(),false);
+  await page.setViewportSize({width:500,height:800});await open(page,base,c.meta.id);assert.equal(await collapsed(),true);
+  const start=page.url();await page.locator('#railToggleBtn').click();assert.equal(await collapsed(),false);await screenshot(page,'sidebar-narrow');
+  await page.mouse.click(450,400);assert.equal(await collapsed(),true);assert.equal(page.url(),start);
+  await page.locator('#railToggleBtn').click();await page.keyboard.press('Escape');assert.equal(await collapsed(),true);
+  await page.setViewportSize({width:1440,height:900});await open(page,base,c.meta.id);assert.equal(await collapsed(),false);
+  assert.deepEqual(errors,[]);
+});

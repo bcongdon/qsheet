@@ -29,8 +29,13 @@ let submitted=boot.submission||null;
 let draftTimer,saveInFlight=Promise.resolve(),drawerReturn;
 let savedState='Saved',unsaved=false;
 let dirty=false,submitting=false;
-// The Inbox already lists every canvas, so the rail starts collapsed there; [ brings it back.
-if(matchMedia('(max-width:1079px)').matches||!model)queueMicrotask(()=>shell.classList.add('rail-collapsed'));
+// The sidebar stays as the user last left it. Until they choose, it starts closed on the Inbox, which already lists every canvas.
+// On narrow screens it covers the page, so there it always starts closed and toggling it isn't remembered.
+const narrow=matchMedia('(max-width:1079px)');
+let railChoice;
+try{railChoice=localStorage.getItem('qsheet:sidebar');}catch{}
+if(narrow.matches||(railChoice?railChoice==='closed':!model))queueMicrotask(()=>shell.classList.add('rail-collapsed'));
+function toggleRail(){const closed=shell.classList.toggle('rail-collapsed');if(!narrow.matches)try{localStorage.setItem('qsheet:sidebar',closed?'closed':'open');}catch{}}
 let theme;
 try{theme=localStorage.getItem('qsheet:theme');}catch{}
 document.documentElement.dataset.theme=theme || (matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');
@@ -38,7 +43,7 @@ function toggleTheme(){const next=document.documentElement.dataset.theme==='dark
 applyAccent(boot.accent);
 const shell=el('div','app-shell'),main=el('main','main'),topbar=el('header','topbar'),topLeft=el('div','topbar-left'),topRight=el('div','topbar-right');
 // One sidebar toggle, in the top bar, drawn as a conventional sidebar icon; [ is its shortcut.
-const railToggle=button('',()=>shell.classList.toggle('rail-collapsed'),'rail-toggle-btn');railToggle.id='railToggleBtn';railToggle.setAttribute('aria-label','Toggle sidebar');railToggle.title='Toggle sidebar  [';
+const railToggle=button('',toggleRail,'rail-toggle-btn');railToggle.id='railToggleBtn';railToggle.setAttribute('aria-label','Toggle sidebar');railToggle.title='Toggle sidebar  [';
 railToggle.innerHTML='<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><rect x="1.75" y="2.75" width="12.5" height="10.5" rx="2"/><path d="M6 2.75v10.5"/></svg>';
 // Project / title. The sidebar is the way back to the Inbox.
 const breadcrumb=el('div','breadcrumb');
@@ -49,8 +54,12 @@ const payloadButton=shortcut(button('Payload',()=>toggleDrawer()),'P');payloadBu
 // Older daemons don't send an accent and can't save one, so the picker only appears when it can work.
 if(boot.mode!=='static'&&boot.accent!==undefined)topRight.append(mountAccentPicker(boot.accent,{save:value=>wire.saveAccent(value),onApply:()=>redrawDiagrams(document)}));
 const themeButton=button('',toggleTheme,'icon-btn');themeButton.title='Toggle color theme';themeButton.innerHTML='<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><circle cx="8" cy="8" r="5.75" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M8 2.25a5.75 5.75 0 0 0 0 11.5z" fill="currentColor"/></svg>';themeButton.classList.add('theme-toggle');themeButton.id='topbarThemeToggleBtn';themeButton.setAttribute('aria-label','Toggle color theme');topRight.append(themeButton);topbar.append(topLeft,topRight);
-const workspace=el('div','workspace-scroll');workspace.id='workspace';main.append(topbar,workspace);shell.append(main);app.replaceChildren(shell);
-function renderRail(){shell.querySelector('.rail')?.remove();const rail=mountRail(canvases,boot.meta?.id,{href:wire.href,onInbox:()=>location.href=wire.href(),onTheme:toggleTheme,onCollapse:()=>shell.classList.toggle('rail-collapsed')});rail.id='rail';shell.prepend(rail);}
+const workspace=el('div','workspace-scroll');workspace.id='workspace';main.append(topbar,workspace);
+// On narrow screens the open sidebar covers its own toggle, so a tap beside it (or Escape) closes it.
+const railCovers=()=>narrow.matches&&!shell.classList.contains('rail-collapsed');
+main.addEventListener('click',event=>{if(railCovers()){event.preventDefault();event.stopPropagation();toggleRail();}},true);
+shell.append(main);app.replaceChildren(shell);
+function renderRail(){shell.querySelector('.rail')?.remove();const rail=mountRail(canvases,boot.meta?.id,{href:wire.href,onInbox:()=>location.href=wire.href(),onTheme:toggleTheme,onCollapse:toggleRail});rail.id='rail';shell.prepend(rail);}
 renderRail();
 
 const drawer=el('div','drawer-backdrop'),panel=el('aside','drawer-panel'),drawerHead=el('div','drawer-head'),drawerBody=el('div','drawer-body'),jsonPre=el('pre','json-pre');
@@ -205,11 +214,12 @@ window.addEventListener('keydown',event=>{
   const editing=!!active?.closest('input,textarea,select,[contenteditable]:not([contenteditable="false"])');
   if((event.metaKey||event.ctrlKey)&&event.key==='Enter'&&model){event.preventDefault();if(event.repeat)return;if(readonly)goNext();else submit();return;}
   if(event.key==='Escape'){
+    if(railCovers()){event.preventDefault();toggleRail();return;}
     if(editing){active.blur();return;}
     if(drawer.classList.contains('open')){event.preventDefault();toggleDrawer(false);}return;
   }
   if(editing||event.metaKey||event.ctrlKey||event.altKey)return;
-  if(event.key==='['){event.preventDefault();shell.classList.toggle('rail-collapsed');}
+  if(event.key==='['){event.preventDefault();toggleRail();}
   if(event.key.toLowerCase()==='p'&&model){event.preventDefault();toggleDrawer();}
 });
 // Leaving the page must not drop an edit still waiting for its debounced save.
