@@ -161,17 +161,20 @@ function mountGeneralNote(){
 }
 async function renderCanvas(){
   await prepareGallery(boot);
-  const hasMatrix=boot.document.blocks.some(block=>block.type==='gallery'&&block.rows);
-  workspace.classList.toggle('matrix-scroll',hasMatrix);
+  // A comparison matrix takes over the whole page only when it is the whole page. Beside anything else it's a block like the rest, and the page scrolls.
+  const isTitle=segment=>segment.kind==='heading'&&segment.markdown.replace(/^#+\s*/,'').trim()===boot.meta.title;
+  const [only,...others]=boot.document.segments.filter(segment=>!isTitle(segment));
+  const fillsPage=!others.length&&boot.document.blocks.some(block=>block.id===only?.id&&block.type==='gallery'&&block.rows);
+  workspace.classList.toggle('matrix-scroll',fillsPage);
   workspace.replaceChildren();
-  const sheet=el('article',hasMatrix?'sheet matrix-sheet':'sheet'),head=el('div','sheet-head');head.append(el('h1','sheet-title',boot.meta.title),el('span','sheet-meta',`v${model.rev}${boot.meta.session?` · ${boot.meta.session}`:''}`));sheet.append(head);
+  const sheet=el('article',fillsPage?'sheet matrix-sheet':'sheet'),head=el('div','sheet-head');head.append(el('h1','sheet-title',boot.meta.title),el('span','sheet-meta',`v${model.rev}${boot.meta.session?` · ${boot.meta.session}`:''}`));sheet.append(head);
   sheet.classList.toggle('is-readonly',readonly);
   if(readonly)sheet.append(el('div','readonly-banner',boot.readonly?`Revision v${model.rev} · Read-only`:boot.meta.status==='cancelled'?'Dismissed · Your answers were kept. Use Undo dismiss to keep working.':'Submitted · Read-only'));
   const ctx={changed,readonly,boot,review:arrivedForReview};
   const entries=[];
   for(const segment of boot.document.segments){
     if(segment.type==='prose'){
-      if(segment.kind==='heading' && segment.markdown.replace(/^#+\s*/,'').trim()===boot.meta.title)continue;
+      if(isTitle(segment))continue;
       const prose=await renderMarkdown(segment.markdown,boot);
       const wrapped=mountAnnotations(segment,prose,model.annotations,ctx);wrapped.tabIndex=0;entries.push({segment,node:wrapped});
     }else{

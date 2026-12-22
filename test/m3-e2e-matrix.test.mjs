@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {browserFixture,screenshot} from './browser-helper.mjs';
+import fs from 'node:fs';
+import path from 'node:path';
+import {browserFixture,screenshot,root} from './browser-helper.mjs';
 
 test('real 4×8 matrix navigation, cell notes, lockstep comparison, transpose and blind response', {timeout:60000},async t=>{
  const {page,c,store,errors}=await browserFixture(t,{example:'matrix-32.md'});
@@ -55,4 +57,23 @@ test('matrix omits the note hint when screenshot notes are disabled',async t=>{
  await page.reload();
  await page.locator('.matrix-kbd-bar').waitFor();
  assert.deepEqual(await page.locator('.matrix-kbd-bar kbd').allTextContents(),['←','→','↑','↓','Space','Enter']);
+});
+
+test('a matrix beside prose and other blocks scrolls with the page at laptop height',{timeout:60000},async t=>{
+  const {page,store,base,errors}=await browserFixture(t,{example:'matrix-32.md',all:false});
+  const source=fs.readFileSync(path.join(root,'examples/matrix-32.md'),'utf8'),dir=path.join(root,'examples');
+  const more='\n```qsheet:choice\nid: next\nprompt: What next?\noptions:\n  - { value: build, label: Build it }\n  - { value: wait, label: Wait }\n```\n';
+  const make=async text=>{const c=store.create(text,{assetRoot:dir});await page.goto(`${base}/c/${c.meta.id}`);await page.waitForFunction(()=>window.__QSHEET_READY__===true);};
+  const measure=()=>page.evaluate(()=>{const box=n=>{const r=n.getBoundingClientRect();return {top:r.top,bottom:r.bottom,height:r.height};};const scroller=document.querySelector('.workspace-scroll');
+    return {grid:box(document.querySelector('.matrix-viewport')),blocks:[...document.querySelectorAll('.sheet>*')].map(box),pageScrolls:scroller.scrollHeight>scroller.clientHeight,fills:document.querySelector('.sheet').classList.contains('matrix-sheet')};});
+  for(const size of [{width:1360,height:660},{width:1360,height:900},{width:480,height:800}])for(const text of [source.replace('```qsheet:gallery','Some context first.\n\n```qsheet:gallery')+more,source+more,source+'\nA closing remark.\n']){
+    await page.setViewportSize(size);await make(text);const m=await measure(),where=JSON.stringify(size);
+    assert.equal(m.fills,false,where);assert.ok(m.grid.height>=300&&m.grid.height<size.height*.8,`${where} grid is ${m.grid.height}px`);assert.equal(m.pageScrolls,true,where);
+    for(const [i,b] of m.blocks.entries())if(i)assert.ok(b.top>=m.blocks[i-1].bottom-.5,`${where} block ${i} overlaps the one above`);
+  }
+  await page.setViewportSize({width:1360,height:660});await make(source+more);
+  const last=page.getByRole('radio',{name:'Build it'});await last.click();assert.equal(await last.getAttribute('aria-checked'),'true');
+  await page.locator('.matrix-block').scrollIntoViewIfNeeded();await screenshot(page,'matrix-mixed');
+  await make(source);const alone=await measure();assert.equal(alone.fills,true);assert.equal(alone.pageScrolls,false);assert.ok(alone.grid.height>250);
+  assert.deepEqual(errors,[]);
 });
