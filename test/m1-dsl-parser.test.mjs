@@ -2,81 +2,87 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { parseDocument, signature } from '../cli/dsl-parser.mjs';
-const fence = (type, body, n = 3) => '`'.repeat(n) + 'qsheet:' + type + '\n' + body + '\n' + '`'.repeat(n);
-const choice =
-  'id: release\nprompt: Ship now?\noptions:\n  - {value: yes, label: Ship}\n  - {value: no, label: Hold}\ndefault: yes';
+
+function fence(type, body, length = 3) {
+  const marker = '`'.repeat(length);
+  return `${marker}qsheet:${type}\n${body}\n${marker}`;
+}
+
+const parseBlock = (type, body, length) => parseDocument(fence(type, body, length)).blocks[0];
+
+const choice = `id: release
+prompt: Ship now?
+options:
+  - {value: yes, label: Ship}
+  - {value: no, label: Hold}
+default: yes`;
+
 test('YAML 1.2 scalars, frontmatter, quoted colons and block scalars retain fidelity', () => {
-  const doc = parseDocument(
+  const page = parseDocument(
     '---\ntitle: "Ship: today"\nmode: report\n---\n# Plan\n\n' + fence('choice', choice),
   );
-  assert.equal(doc.frontmatter.title, 'Ship: today');
-  assert.equal(doc.blocks[0].default, 'yes');
-  assert.equal(doc.prose[0].block_id, 'plan/heading-1');
-  const draft = parseDocument(fence('draft', 'id: reply\nlabel: Reply\ndefault: |\n  first\n  second'))
-    .blocks[0];
+  assert.equal(page.frontmatter.title, 'Ship: today');
+  assert.equal(page.blocks[0].default, 'yes');
+  assert.equal(page.prose[0].block_id, 'plan/heading-1');
+  const draft = parseBlock('draft', 'id: reply\nlabel: Reply\ndefault: |\n  first\n  second');
   assert.equal(draft.default, 'first\nsecond\n');
 });
+
 test('YAML syntax errors report exact file line and fix hint', () => {
+  const markdown = '# Title\n\n' + fence('choice', 'id: x\nprompt: invalid: colon\noptions: []');
   assert.throws(
-    () => parseDocument('# Title\n\n' + fence('choice', 'id: x\nprompt: invalid: colon\noptions: []')),
-    (e) => e.line === 5 && /Fix:/.test(e.message),
+    () => parseDocument(markdown),
+    (error) => error.line === 5 && /Fix:/.test(error.message),
   );
 });
+
 test('raw draft and HTML bodies accept inner triple fences with four-backtick outer fence', () => {
-  const draft = parseDocument(
-    fence('draft', 'id: reply\nlabel: Reply\n---\nhello\n```js\nconst x = 1\n```', 4),
-  ).blocks[0];
+  const draft = parseBlock('draft', 'id: reply\nlabel: Reply\n---\nhello\n```js\nconst x = 1\n```', 4);
   assert.equal(draft.default, 'hello\n```js\nconst x = 1\n```');
-  const html = parseDocument(fence('html', 'id: widget\ndefault: {a: 1}\n---\n<script>window.x = 1</script>'))
-    .blocks[0];
+  const html = parseBlock('html', 'id: widget\ndefault: {a: 1}\n---\n<script>window.x = 1</script>');
   assert.deepEqual(html.default, { a: 1 });
   assert.match(html.body, /<script>/);
 });
+
 test('1D and 2D galleries have distinct schema and note defaults', () => {
-  const grid = parseDocument(fence('gallery', 'id: icons\nvariants:\n  - {id: a, label: A, src: a.png}'))
-    .blocks[0];
+  const grid = parseBlock('gallery', 'id: icons\nvariants:\n  - {id: a, label: A, src: a.png}');
   assert.equal(grid.allow_cell_notes, false);
-  const matrix = parseDocument(
-    fence(
-      'gallery',
-      'id: screens\nrows:\n  - {id: home, label: Home}\nvariants:\n  - {id: a, label: A, images: {home: a.png}}',
-    ),
-  ).blocks[0];
+  const matrix = parseBlock(
+    'gallery',
+    `id: screens
+rows:
+  - {id: home, label: Home}
+variants:
+  - {id: a, label: A, images: {home: a.png}}`,
+  );
   assert.equal(matrix.allow_cell_notes, true);
-  assert.throws(
-    () =>
-      parseDocument(
-        fence('gallery', 'id: x\nrows: [{id: home, label: Home}]\nvariants: [{id: a, label: A, src: a.png}]'),
-      ),
-    /images/,
-  );
-  assert.throws(
-    () => parseDocument(fence('gallery', 'id: x\nvariants: [{id: a, label: A, images: {home: a.png}}]')),
-    /src/,
-  );
+
+  const matrixWithoutImages =
+    'id: x\nrows: [{id: home, label: Home}]\nvariants: [{id: a, label: A, src: a.png}]';
+  assert.throws(() => parseBlock('gallery', matrixWithoutImages), /images/);
+  const gridWithoutSrc = 'id: x\nvariants: [{id: a, label: A, images: {home: a.png}}]';
+  assert.throws(() => parseBlock('gallery', gridWithoutSrc), /src/);
 });
-test('duplicates and missing required fields reject at publish', () => {
+
+test('duplicate IDs reject at publish', () => {
+  const twoBlocks = fence('choice', choice) + '\n' + fence('choice', choice);
+  assert.throws(() => parseDocument(twoBlocks), /Duplicate block/);
+
+  const twoRows = `id: x
+actions: [run]
+rows:
+  - {id: a, cells: {summary: A}}
+  - {id: a, cells: {summary: B}}`;
   assert.throws(
-    () => parseDocument(fence('choice', choice) + '\n' + fence('choice', choice)),
-    /Duplicate block/,
+    () => parseBlock('triage', twoRows),
+    (error) => /Duplicate row/.test(error.message) && error.line === 6,
   );
-  assert.throws(
-    () =>
-      parseDocument(
-        fence(
-          'triage',
-          'id: x\nactions: [run]\nrows:\n  - {id: a, cells: {summary: A}}\n  - {id: a, cells: {summary: B}}',
-        ),
-      ),
-    (e) => /Duplicate row/.test(e.message) && e.line === 6,
-  );
-  assert.throws(
-    () =>
-      parseDocument(
-        fence('gallery', 'id: x\nvariants: [{id: a, label: A, src: a.png}, {id: a, label: B, src: b.png}]'),
-      ),
-    /Duplicate variant/,
-  );
+
+  const twoVariants = 'id: x\nvariants: [{id: a, label: A, src: a.png}, {id: a, label: B, src: b.png}]';
+  assert.throws(() => parseBlock('gallery', twoVariants), /Duplicate variant/);
+});
+
+test('missing required fields reject at publish', () => {
   for (const [type, body, field] of [
     ['choice', 'id: x\nprompt: Go?', 'options'],
     ['triage', 'id: x', 'actions'],
@@ -84,35 +90,30 @@ test('duplicates and missing required fields reject at publish', () => {
     ['gallery', 'id: x', 'variants'],
     ['draft', 'label: Reply', 'id'],
   ])
-    assert.throws(() => parseDocument(fence(type, body)), new RegExp(field));
+    assert.throws(() => parseBlock(type, body), new RegExp(field));
 });
+
 test('invalid defaults and enum values reject with actionable domains', () => {
-  assert.throws(
-    () => parseDocument(fence('choice', choice.replace('default: yes', 'default: later'))),
-    /allowed values: yes, no/,
-  );
-  assert.throws(
-    () =>
-      parseDocument(
-        fence('triage', 'id: x\nactions: [run]\nrows: [{id: a, cells: {summary: A}, default: stop}]'),
-      ),
-    /Invalid default/,
-  );
-  assert.throws(
-    () => parseDocument(fence('gallery', 'id: x\ndefault: b\nvariants: [{id: a, label: A, src: a.png}]')),
-    /Invalid default/,
-  );
-  assert.throws(() => parseDocument(fence('choice', choice + '\nmode: many')), /Choose single or multi/);
-  assert.throws(
-    () => parseDocument(fence('choice', choice.replace('default: yes', 'mode: multi\ndefault: yes'))),
-    /Invalid default/,
-  );
+  for (const [type, body, message] of [
+    ['choice', choice.replace('default: yes', 'default: later'), /allowed values: yes, no/],
+    ['choice', choice.replace('default: yes', 'mode: multi\ndefault: yes'), /Invalid default/],
+    ['choice', choice + '\nmode: many', /Choose single or multi/],
+    [
+      'triage',
+      'id: x\nactions: [run]\nrows: [{id: a, cells: {summary: A}, default: stop}]',
+      /Invalid default/,
+    ],
+    ['gallery', 'id: x\ndefault: b\nvariants: [{id: a, label: A, src: a.png}]', /Invalid default/],
+  ])
+    assert.throws(() => parseBlock(type, body), message);
 });
+
 test('single namespace, unknown types and unterminated fences reject', () => {
   assert.throws(() => parseDocument('```canvas:choice\nid: x\n```'), /Rename the fence/);
   assert.throws(() => parseDocument('```qsheet:unknown\nid: x\n```'), /Unknown qsheet/);
   assert.throws(() => parseDocument('````qsheet:draft\nid: x\nlabel: X\n```'), /Unclosed/);
 });
+
 test('signatures normalize ordering and spacing while excluding suggestions', () => {
   assert.equal(
     signature({ prompt: 'Ship   now', options: [{ value: 'a', label: 'A' }], default: 'a', rationale: 'a' }),
@@ -120,63 +121,64 @@ test('signatures normalize ordering and spacing while excluding suggestions', ()
   );
   assert.notEqual(signature({ prompt: 'A' }), signature({ prompt: 'B' }));
 });
-test('anchors are deterministic, heading-aware and may be pinned', () => {
-  const md = '# Plan\n\nHello\n\n<!-- anchor: freeze -->\n\nFreeze now\n\n```mermaid\ngraph LR; A-->B\n```';
-  const a = parseDocument(md),
-    b = parseDocument(md);
-  assert.deepEqual(a.prose, b.prose);
-  assert.equal(a.prose[2].block_id, 'freeze');
-  assert.equal(a.prose[3].block_id, 'plan/mermaid-1');
-});
-test('triage layouts, row groups, detail lines and per-action matrix options validate', () => {
-  const triage = (extra) => fence('triage', 'id: t\nactions: [early, late]\n' + extra);
-  const ok = parseDocument(
-    triage(
-      'layout: matrix\nrows:\n  - {id: a, group: Work, detail: "See **this**", cells: {task: One}, options: {early: "Tue 8am"}, default: early}\n  - {id: b, cells: {task: Two}}',
-    ),
-  ).blocks[0];
-  assert.equal(ok.layout, 'matrix');
-  assert.equal(ok.rows[0].group, 'Work');
-  assert.deepEqual(ok.rows[0].options, { early: 'Tue 8am' });
-  // Rows without options keep the signature they had before options existed, so answers carry forward.
+
+test('signatures are the ones earlier versions stored', () => {
+  // Existing revisions hold these. If this fails, every answer would be flagged for review after an upgrade.
   assert.equal(
-    ok.rows[1].sig,
-    signature({ cells: { task: 'Two' }, actions: ok.actions, selection: undefined }),
+    parseBlock('choice', choice).sig,
+    '3f928672df73ad5d6187b53dad3e87443660435e03b842d78423baba495d04ec',
   );
-  assert.notEqual(
-    ok.rows[0].sig,
-    signature({ cells: { task: 'One' }, actions: ok.actions, selection: undefined }),
-  );
-  assert.throws(
-    () => parseDocument(triage('layout: grid\nrows:\n  - {id: a, cells: {task: One}}')),
-    /Invalid layout/,
-  );
-  assert.throws(
-    () => parseDocument(triage('rows:\n  - {id: a, cells: {task: One}, options: {later: "x"}}')),
-    /Unknown action "later"/,
-  );
-  assert.throws(
-    () => parseDocument(triage('rows:\n  - {id: a, cells: {task: One}, group: [x]}')),
-    /Invalid group/,
-  );
+  const queue = parseBlock('triage', 'id: q\nactions: [run]\nrows: [{id: a, cells: {summary: A}}]');
+  assert.equal(queue.sig, 'c0b19f81919eb1fe445d1fdafefa65afb73de2d8f491ac1e646ea5b1a6cf4bb7');
+  assert.equal(queue.rows[0].sig, 'f9cbb5f46fda6bc84708faf351daf4035e9ff5628d004e50c32d837f64f8e307');
 });
+
+test('anchors are deterministic, heading-aware and may be pinned', () => {
+  const markdown =
+    '# Plan\n\nHello\n\n<!-- anchor: freeze -->\n\nFreeze now\n\n```mermaid\ngraph LR; A-->B\n```';
+  const { prose } = parseDocument(markdown);
+  assert.deepEqual(prose, parseDocument(markdown).prose);
+  assert.equal(prose[2].block_id, 'freeze');
+  assert.equal(prose[3].block_id, 'plan/mermaid-1');
+});
+
+const parseTriage = (rest) => parseBlock('triage', 'id: t\nactions: [early, late]\n' + rest);
+
+test('triage layouts, row groups, detail lines and per-action matrix options validate', () => {
+  const { layout, actions, rows } = parseTriage(`layout: matrix
+rows:
+  - {id: a, group: Work, detail: "See **this**", cells: {task: One}, options: {early: "Tue 8am"}, default: early}
+  - {id: b, cells: {task: Two}}`);
+  assert.equal(layout, 'matrix');
+  assert.equal(rows[0].group, 'Work');
+  assert.deepEqual(rows[0].options, { early: 'Tue 8am' });
+  // Rows without options keep the signature they had before options existed, so answers carry forward.
+  const signatureWithoutOptions = (task) => signature({ cells: { task }, actions, selection: undefined });
+  assert.equal(rows[1].sig, signatureWithoutOptions('Two'));
+  assert.notEqual(rows[0].sig, signatureWithoutOptions('One'));
+});
+
+test('triage rejects unknown layouts, unknown actions in options, and groups that are not text', () => {
+  for (const [rest, message] of [
+    ['layout: grid\nrows:\n  - {id: a, cells: {task: One}}', /Invalid layout/],
+    ['rows:\n  - {id: a, cells: {task: One}, options: {later: "x"}}', /Unknown action "later"/],
+    ['rows:\n  - {id: a, cells: {task: One}, group: [x]}', /Invalid group/],
+  ])
+    assert.throws(() => parseTriage(rest), message);
+});
+
 test('fences written under the earlier galley: name parse the same', () => {
-  const doc = (ns) =>
-    '# Plan\n\n```' +
-    ns +
-    ':choice\nid: when\nprompt: Ship when?\noptions:\n  - { value: now, label: Now }\n  - { value: later, label: Later }\n```\n';
-  assert.deepEqual(parseDocument(doc('galley')).blocks, parseDocument(doc('qsheet')).blocks);
-  assert.equal(parseDocument(doc('qsheet')).blocks.length, 1);
+  const page = '# Plan\n\n' + fence('choice', choice) + '\n';
+  const { blocks } = parseDocument(page);
+  assert.equal(blocks.length, 1);
+  assert.deepEqual(parseDocument(page.replace('qsheet:', 'galley:')).blocks, blocks);
 });
 
 test('every page shown in the README and the agent skill is valid', () => {
-  let pages = 0;
-  for (const file of ['README.md', 'skills/qsheet/SKILL.md'])
-    for (const [, page] of fs
-      .readFileSync(new URL('../' + file, import.meta.url), 'utf8')
-      .matchAll(/^````markdown\n([\s\S]*?)^````$/gm)) {
-      pages++;
-      assert.ok(parseDocument(page).blocks.length > 0);
-    }
-  assert.ok(pages >= 5);
+  const pages = ['README.md', 'skills/qsheet/SKILL.md'].flatMap((file) => {
+    const text = fs.readFileSync(new URL('../' + file, import.meta.url), 'utf8');
+    return [...text.matchAll(/^````markdown\n([\s\S]*?)^````$/gm)].map((match) => match[1]);
+  });
+  assert.ok(pages.length >= 5);
+  for (const page of pages) assert.ok(parseDocument(page).blocks.length > 0);
 });
