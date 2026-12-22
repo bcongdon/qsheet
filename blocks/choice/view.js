@@ -1,93 +1,113 @@
-import { el, button, inputFocus } from '../../web/src/dom.js';
-import { setAnswer, toggleMulti, isModified } from '../../core/answers.mjs';
-import { activeClass, reviewHint } from '../../web/src/answer-ui.js';
+// A question with a few options: pick one, or several with `mode: multi`.
+// The smallest complete block. Copy this folder to start your own.
+import { el, button } from '../../web/src/dom.js';
+import { isModified } from '../../core/answers.mjs';
+import {
+  activeClass,
+  blockSection,
+  notAShortcut,
+  pickOption,
+  reviewHint,
+  syncOption,
+  textField,
+} from '../../web/src/answer-ui.js';
+
+const OTHER = { value: 'other', label: 'Other' };
+
+/**
+ * Draws the question once and returns its element. `answer` is the live answer: change it in place, redraw what
+ * depends on it (`update`), then call `ctx.changed()` so the page saves it.
+ */
 export function mount(block, answer, ctx) {
-  const section = el('section', 'section choice-block');
-  section.dataset.blockId = block.id;
+  const multi = block.mode === 'multi';
+  const chips = block.layout === 'chips';
+  const optionClass = chips ? 'choice-chip' : 'radio-row';
+
+  const section = blockSection(block, 'choice-block');
   section.append(el('h2', 'section-title', block.prompt));
   if (block.rationale) section.append(el('p', 'section-note', block.rationale));
-  const group = el('div', block.layout === 'chips' ? 'chip-group' : 'radio-list');
-  group.setAttribute('role', block.mode === 'multi' ? 'group' : 'radiogroup');
+
+  const group = el('div', chips ? 'chip-group' : 'radio-list');
+  group.setAttribute('role', multi ? 'group' : 'radiogroup');
   group.setAttribute('aria-label', block.prompt);
-  const buttons = [];
-  const selected = (value) =>
-    Array.isArray(answer.value) ? answer.value.includes(value) : answer.value === value;
-  let syncReview = () => {};
-  const update = () => {
-    section.classList.toggle('is-overridden', isModified(answer));
-    syncReview();
-    for (const [option, b] of buttons) {
-      b.className =
-        (block.layout === 'chips' ? 'choice-chip ' : 'radio-row ') + activeClass(answer, option.value);
-      b.setAttribute('aria-checked', String(selected(option.value)));
-      const state = activeClass(answer, option.value);
-      b.title =
-        ctx.readonly || !state
-          ? ''
-          : state === 'active-ai'
-            ? 'Suggested. Click to confirm'
-            : 'Click to clear';
-    }
-    if (other) other.closest('.other-row').classList.toggle('is-active', selected('other'));
-  };
-  const select = (value) => {
-    if (ctx.readonly) return;
-    if (block.mode === 'multi') toggleMulti(answer, value, block.default);
-    else setAnswer(answer, selected(value) && !answer.untouched ? null : value, block.default);
-    answer.needs_review = false;
-    update();
-    ctx.changed();
-  };
-  let other;
-  for (const option of [
-    ...block.options,
-    ...(block.allow_other ? [{ value: 'other', label: 'Other' }] : []),
-  ]) {
-    const b = button('', () => select(option.value), block.layout === 'chips' ? 'choice-chip' : 'radio-row');
-    b.setAttribute('role', block.mode === 'multi' ? 'checkbox' : 'radio');
-    b.dataset.value = option.value;
-    b.disabled = !!ctx.readonly;
-    if (block.layout !== 'chips' || block.mode === 'multi')
-      b.append(el('span', block.mode === 'multi' ? 'check-box' : 'radio-dot'));
-    const text = el('span', 'choice-label', option.label);
-    if (option.description) text.append(el('small', 'choice-description', option.description));
-    b.append(text);
-    buttons.push([option, b]);
-    group.append(b);
-  }
   section.append(group);
-  if (block.allow_other) {
-    other = el('input', 'other-input');
-    other.type = 'text';
-    other.placeholder = block.other_placeholder || 'Describe another option...';
-    other.setAttribute('aria-label', `Other response for ${block.id}`);
-    other.value = answer.other_text || '';
-    other.disabled = !!ctx.readonly;
-    other.addEventListener('input', () => {
-      answer.other_text = other.value;
-      if (!selected('other') && other.value) select('other');
-      else ctx.changed();
-    });
+
+  const options = block.allow_other ? [...block.options, OTHER] : block.options;
+  const optionButtons = options.map(drawOption);
+  group.append(...optionButtons);
+
+  const otherField = block.allow_other ? drawOtherField() : null;
+  if (otherField) {
     const otherRow = el('div', 'other-row');
-    otherRow.append(other);
-    buttons.at(-1)[1].after(otherRow);
+    otherRow.append(otherField);
+    group.append(otherRow);
   }
-  section.addEventListener('keydown', (event) => {
-    if (inputFocus(event.target) || event.metaKey || event.ctrlKey || event.altKey) return;
-    if (event.key === 'o' && other) {
-      event.preventDefault();
-      other.focus();
-      return;
-    }
-    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) {
-      event.preventDefault();
-      const index = buttons.findIndex(([, b]) => b === document.activeElement),
-        next =
-          (index + (['ArrowUp', 'ArrowLeft'].includes(event.key) ? -1 : 1) + buttons.length) % buttons.length;
-      buttons[next][1].focus();
-    }
-  });
-  syncReview = reviewHint(section, answer);
+
+  // Shows "Changed in this revision" when the agent edited a question the user had already answered.
+  const syncReview = reviewHint(section, answer);
+
+  section.addEventListener('keydown', onKeydown);
   update();
   return section;
+
+  function drawOption(option) {
+    const optionButton = button('', () => pick(option.value), optionClass);
+    optionButton.setAttribute('role', multi ? 'checkbox' : 'radio');
+    optionButton.dataset.value = option.value;
+    optionButton.disabled = !!ctx.readonly;
+    // Single-choice chips have no mark; their fill alone shows the pick.
+    if (multi || !chips) optionButton.append(el('span', multi ? 'check-box' : 'radio-dot'));
+    const label = el('span', 'choice-label', option.label);
+    if (option.description) label.append(el('small', 'choice-description', option.description));
+    optionButton.append(label);
+    return optionButton;
+  }
+
+  function drawOtherField() {
+    return textField('other-input', {
+      label: `Other response for ${block.id}`,
+      placeholder: block.other_placeholder || 'Describe another option...',
+      value: answer.other_text || '',
+      disabled: !!ctx.readonly,
+      onInput(text) {
+        answer.other_text = text;
+        // Typing here picks Other, so nobody has to click it first.
+        if (text && !activeClass(answer, 'other')) pick('other');
+        else ctx.changed();
+      },
+    });
+  }
+
+  function pick(value) {
+    if (ctx.readonly) return;
+    pickOption(answer, value, { multi, suggestion: block.default });
+    update();
+    ctx.changed();
+  }
+
+  /** Brings everything that depends on the answer up to date. Nothing is rebuilt, so focus stays where it is. */
+  function update() {
+    section.classList.toggle('is-overridden', isModified(answer));
+    syncReview();
+    for (const [index, option] of options.entries())
+      syncOption(optionButtons[index], optionClass, answer, option.value, ctx.readonly);
+    otherField?.parentElement.classList.toggle('is-active', !!activeClass(answer, 'other'));
+  }
+
+  function onKeydown(event) {
+    if (notAShortcut(event)) return;
+    if (event.key === 'o' && otherField) {
+      event.preventDefault();
+      otherField.focus();
+      return;
+    }
+    const back = ['ArrowUp', 'ArrowLeft'].includes(event.key);
+    const forward = ['ArrowDown', 'ArrowRight'].includes(event.key);
+    if (!back && !forward) return;
+    event.preventDefault();
+    // Arrows only move focus, wrapping at the ends; Space or Enter picks.
+    const count = optionButtons.length;
+    const current = optionButtons.indexOf(document.activeElement);
+    optionButtons[(current + (back ? -1 : 1) + count) % count].focus();
+  }
 }
