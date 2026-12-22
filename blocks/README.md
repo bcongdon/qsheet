@@ -53,6 +53,8 @@ Export `mount(block, answer, ctx)` and return an element. It's called once; afte
 
 Export `prepare(boot)` too if something asynchronous has to happen before the first draw.
 
+Export `fillsPage(block)` returning true for a block that should take over the whole window when it is the only thing on the page, as a comparison matrix does.
+
 `choice/view.js` shows the usual shape: draw everything once, then one `update()` that brings classes and labels in line with the answer. Redrawing less keeps focus where the user left it.
 
 Use what's already there so a new block looks and behaves like the others:

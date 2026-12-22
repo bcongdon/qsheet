@@ -23,7 +23,7 @@ export default [
     languageOptions: { globals: { ...globals.browser, ...globals.node } },
   },
   {
-    files: ['web/src/**', 'blocks/*/view.js', 'blocks/views.js'],
+    files: ['web/src/**', 'blocks/*/*.js', 'blocks/views.js'],
     languageOptions: { globals: globals.browser },
   },
   // core/ and block schemas run in both Node and the browser, so they may use neither one's globals.

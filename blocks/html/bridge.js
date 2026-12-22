@@ -1,8 +1,6 @@
 // The code that gives a widget `window.qsheet`. view.js turns this function into text with toString() and runs it
 // inside the sandboxed frame, so it must stay self-contained: use nothing from outside it, not even a constant in
 // this file, because the build renames or moves those. Repeating the size limit here is deliberate.
-/* global parent, window, document, getComputedStyle, addEventListener, setTimeout, clearTimeout,
-   ResizeObserver, MutationObserver, TextEncoder */
 
 /**
  * `initial` is the answer so far, `channel` the secret that marks this widget's messages, `startHeight` the height

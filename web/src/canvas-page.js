@@ -14,7 +14,7 @@ export async function renderCanvas(workspace, state, changed) {
   for (const view of Object.values(views)) await view.prepare?.(boot);
   const { readonly } = state;
 
-  const fillsPage = isOnlyMatrix(boot);
+  const fillsPage = isFullPage(boot);
   workspace.classList.toggle('matrix-scroll', fillsPage);
   workspace.replaceChildren();
 
@@ -38,13 +38,13 @@ export async function renderCanvas(workspace, state, changed) {
 }
 
 /**
- * A comparison matrix takes over the whole page only when it is the whole page. Beside anything else it's a block
- * like the rest, and the page scrolls.
+ * A block that wants the whole page, such as a comparison matrix, gets it only when it is the whole page. Beside
+ * anything else it's a block like the rest, and the page scrolls.
  */
-function isOnlyMatrix({ document, meta }) {
+function isFullPage({ document, meta }) {
   const [only, ...others] = document.segments.filter((segment) => !repeatsTitle(segment, meta.title));
   if (!only || others.length) return false;
-  return document.blocks.some((block) => block.id === only.id && block.type === 'gallery' && block.rows);
+  return document.blocks.some((block) => block.id === only.id && views[block.type]?.fillsPage?.(block));
 }
 
 function sheetHead(meta, rev) {

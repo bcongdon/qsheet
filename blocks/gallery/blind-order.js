@@ -1,6 +1,5 @@
 // Blind galleries show variants in a shuffled order as Option A, B, C. The shuffle is seeded by the canvas, revision
 // and block, so a reload, or another browser, shows the same order.
-/* global crypto, TextEncoder */
 
 export async function blindOrder(boot, block) {
   const seed = `${boot.meta.id}:${boot.rev || boot.meta.currentRev}:${block.id}`;

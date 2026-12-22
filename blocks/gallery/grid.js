@@ -1,5 +1,4 @@
 // The page view: every screenshot at once, as a row of cards or, with `rows`, a table of variants by screens.
-/* global document, CSS */
 import { el } from '../../web/src/dom.js';
 import { textField } from '../../web/src/answer-ui.js';
 import { drawPickButton, syncPicks } from './picks.js';

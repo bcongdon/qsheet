@@ -33,7 +33,6 @@ test(
     );
     const first = cards.first();
     await first.focus();
-    const initial = await first.getAttribute('data-cell-key');
     await page.keyboard.press('ArrowRight');
     const across = await page.evaluate(() => ({
       row: document.activeElement.dataset.cellRow,

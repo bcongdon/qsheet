@@ -1,5 +1,4 @@
 // The gallery's shortcuts, on the page and in the lightbox.
-/* global document */
 import { inputFocus } from '../../web/src/dom.js';
 import { notAShortcut } from '../../web/src/answer-ui.js';
 import { avoidPinned, stepScreen, stepVariant } from './state.js';

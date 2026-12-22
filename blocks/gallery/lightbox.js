@@ -1,6 +1,5 @@
 // The full-window view of one screenshot, or of two side by side. Every change redraws the whole box, so controls
 // carry a `data-focus-key` and focus goes back to the one that had it.
-/* global document */
 import { el, button } from '../../web/src/dom.js';
 import { textField } from '../../web/src/answer-ui.js';
 import { findByFocusKey } from './grid.js';

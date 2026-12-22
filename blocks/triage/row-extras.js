@@ -1,5 +1,4 @@
 // The optional parts of a row that open on request: the user's note and the agent's rationale.
-/* global document */
 import { el, button } from '../../web/src/dom.js';
 import { setAnswer } from '../../core/answers.mjs';
 import { textField } from '../../web/src/answer-ui.js';

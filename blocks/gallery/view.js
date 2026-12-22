@@ -26,6 +26,8 @@ export async function prepare(boot) {
     if (block.type === 'gallery') block._blindOrder = await blindOrder(boot, block);
 }
 
+export const fillsPage = (block) => !!block.rows;
+
 export function mount(block, answer, ctx) {
   const state = createState(block);
   answer.variant_notes ||= {};
