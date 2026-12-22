@@ -16,10 +16,10 @@ blocks/
 
 1. Copy the folder closest to what you want. `choice/` is the smallest.
 2. Change `type` in `schema.mjs`. That is the name authors write: `` ```qsheet:<type> ``.
-3. Add one line to `schemas.mjs` and one to `views.js`.
+3. Add it to `schemas.mjs` and `views.js`. The second lists its view and its `style.css`.
 4. `npm run check`.
 
-To remove a type, delete its folder and those two lines.
+To remove a type, delete its folder and those lines.
 
 ## `schema.mjs`
 

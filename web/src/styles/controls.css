@@ -1,0 +1,209 @@
+/*
+ * Controls used in more than one place: buttons, text fields, key caps, and the marks that show what is picked.
+ */
+
+/* Buttons */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 11px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--sheet);
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.btn:hover {
+  background: var(--sheet-subtle);
+  border-color: var(--border-strong);
+}
+.btn-quiet {
+  padding: 0 9px;
+  color: var(--ink-secondary);
+  font-size: 12px;
+}
+.btn-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink-on);
+}
+.btn-primary:hover {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+.btn-danger {
+  border-color: var(--danger-ink);
+  color: var(--danger-ink);
+}
+.btn-danger:hover {
+  background: var(--danger-ink);
+  color: var(--sheet);
+}
+/* An underlined word that acts, for the least important action in a row. */
+.btn-text {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 6px;
+  color: var(--ink-secondary);
+  font-size: 12.5px;
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 3px;
+}
+.btn-text:hover {
+  color: var(--ink);
+}
+/* Square buttons in the top bar. */
+.icon-btn,
+.rail-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 4px;
+  color: var(--ink-secondary);
+}
+.icon-btn:hover,
+.rail-toggle-btn:hover {
+  background: var(--chrome-hover);
+  color: var(--ink);
+}
+/* Hover means "you can use this", so controls that are off don't react. Links inside them still work. */
+.sheet button:disabled {
+  pointer-events: none;
+}
+.sheet button:disabled a {
+  pointer-events: auto;
+}
+
+/* Text fields and menus */
+.note-input,
+.variant-note-input,
+.cell-note-input,
+.lb-note-input {
+  width: 100%;
+  min-width: 0;
+  height: 27px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--sheet);
+  font-size: 12px;
+}
+:is(.note-input, .variant-note-input, .cell-note-input, .lb-note-input)::placeholder {
+  color: var(--ink-muted);
+}
+.search-input {
+  width: 210px;
+  height: 27px;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--sheet);
+  font-size: 12px;
+}
+.select-quiet {
+  appearance: none;
+  height: 28px;
+  padding: 0 26px 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--sheet)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none' stroke='%237a838e' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1l4 4 4-4'/%3E%3C/svg%3E")
+    no-repeat right 10px center;
+  font-size: 12px;
+}
+
+/* Key caps */
+kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 17px;
+  padding: 2px 5px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--sheet-subtle);
+  box-shadow: inset 0 -1px 0 var(--border-strong);
+  color: var(--ink-secondary);
+  font: 500 11px/1 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  vertical-align: middle;
+  user-select: none;
+}
+kbd + kbd {
+  margin-left: 2px;
+}
+.btn-primary kbd {
+  background: #ffffff29;
+  border-color: #ffffff4d;
+  box-shadow: inset 0 -1px 0 #00000024;
+  color: var(--accent-ink-on);
+}
+[data-theme='dark'] .btn-primary kbd {
+  background: #06181629;
+  border-color: #06181652;
+}
+
+/*
+ * Radio and checkbox marks. Options carry .active-ai (the agent's suggestion) or .active-user (the reviewer's pick).
+ * A suggestion is an outline with a grey mark and a pick is solid, so they differ in shape and not only in hue.
+ */
+.radio-dot,
+.check-box {
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+  border: 1.5px solid var(--border-strong);
+}
+.radio-dot {
+  border-radius: 50%;
+}
+.check-box {
+  border-radius: 3px;
+}
+[aria-checked='true'] > .radio-dot::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+[aria-checked='true'] > .check-box::after {
+  content: '';
+  width: 3.5px;
+  height: 7px;
+  margin-top: -2px;
+  border: solid;
+  border-width: 0 1.75px 1.75px 0;
+  transform: rotate(45deg);
+}
+.active-ai > :is(.radio-dot, .check-box) {
+  border-color: var(--ink-muted);
+}
+.active-ai > .radio-dot::after {
+  background: var(--ink-muted);
+}
+.active-ai > .check-box::after {
+  border-color: var(--ink-secondary);
+}
+.active-user > :is(.radio-dot, .check-box) {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+.active-user > .radio-dot::after {
+  background: var(--accent-ink-on);
+}
+.active-user > .check-box::after {
+  border-color: var(--accent-ink-on);
+}

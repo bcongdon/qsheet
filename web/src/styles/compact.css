@@ -1,0 +1,112 @@
+/*
+ * The page around a full-width gallery (.matrix-sheet): the sheet fills the window with no padding or gaps, and
+ * everything on it is set smaller so the screenshots get the room. Only differences from document.css and figures.css
+ * belong here; the gallery's own parts are in blocks/gallery/style.css.
+ */
+.matrix-sheet {
+  --bleed: 0px;
+  flex: 1;
+  gap: 0;
+  min-height: 0;
+  max-width: none;
+  padding: 0;
+  font-size: 14px;
+  line-height: 1.55;
+}
+.matrix-sheet .sheet-head {
+  padding: 12px 16px;
+  background: var(--sheet);
+}
+.matrix-sheet .sheet-title {
+  font-size: 21px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.015em;
+}
+.matrix-sheet .sheet-meta {
+  font-size: 12px;
+}
+
+.matrix-sheet .markdown h1 {
+  font-size: 2em;
+  line-height: inherit;
+  letter-spacing: normal;
+}
+.matrix-sheet .markdown h2 {
+  margin-top: 0;
+  font-size: 16px;
+  letter-spacing: normal;
+}
+.matrix-sheet .markdown h3 {
+  font-size: 14px;
+}
+.matrix-sheet .markdown * + p {
+  margin-top: 0;
+}
+.matrix-sheet .markdown p + * {
+  margin-top: 8px;
+}
+.matrix-sheet .markdown :is(ul, ol) {
+  margin: 8px 0;
+}
+.matrix-sheet .markdown blockquote:not(.callout) {
+  padding-left: 0;
+  color: inherit;
+  font-style: normal;
+}
+.matrix-sheet .markdown :is(td, th) {
+  padding: 6px 9px;
+  border: 1px solid var(--border);
+  color: inherit;
+  font-size: inherit;
+}
+.matrix-sheet .markdown th {
+  font-weight: 700;
+}
+.matrix-sheet .markdown code {
+  font-size: 12.5px;
+}
+.matrix-sheet code:not(pre code) {
+  border-radius: 0;
+  background: none;
+}
+.matrix-sheet :is(.markdown, .cell, .triage-detail) code:not(pre code) {
+  border-radius: 3px;
+  background: var(--chrome-subtle);
+}
+.matrix-sheet .ks-viz-grid .markdown {
+  font-size: 12px;
+  text-align: start;
+}
+.matrix-sheet .ks-viz-grid .math-display {
+  padding: 8px 2px;
+  font-size: 12px;
+}
+
+.matrix-sheet .section-title {
+  font-size: 14px;
+  line-height: 1.35;
+}
+.matrix-sheet .section-note {
+  font-size: 12px;
+}
+.matrix-sheet > :is(.choice-block, .draft-block, .general-note) {
+  max-width: none;
+}
+/* There is no margin for a mark to sit in. */
+.matrix-sheet > :is(.draft-block, .gallery-block)::before {
+  content: none;
+}
+.matrix-sheet .general-note {
+  gap: 6px;
+  padding: 12px 16px 14px;
+}
+.matrix-sheet .general-note .section-title {
+  font-size: 13px;
+  line-height: inherit;
+}
+.matrix-sheet .general-note-input {
+  height: 40px;
+  min-height: 40px;
+  font-size: 13px;
+}

@@ -1,0 +1,307 @@
+/*
+ * The page being reviewed: the sheet, its prose, and what every kind of block shares.
+ * The sheet is a reading column, not a card: whitespace, faint fills and row rules do the separating.
+ * Pages holding a full-width gallery (.matrix-sheet) use a smaller scale, set in compact.css.
+ * Font weights are 400, 500, 600 or 700: Chrome draws the system font heavier and tighter in between.
+ */
+.sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 36px 8px 40px;
+  font-size: 16px;
+  line-height: 1.6;
+}
+.sheet-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.sheet-title {
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+}
+.sheet-meta {
+  color: var(--ink-secondary);
+  font-size: 12.5px;
+}
+@media (max-width: 650px) {
+  .sheet-head {
+    display: block;
+  }
+}
+
+/* Prose. The right padding is the gutter the annotate button appears in. */
+.prose-block {
+  position: relative;
+  min-width: 0;
+  padding-right: 28px;
+}
+.sheet > .prose-block {
+  max-width: calc(var(--measure) + 28px);
+}
+.markdown h1 {
+  font-size: 23px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -0.015em;
+}
+.markdown h2 {
+  margin-top: 10px;
+  font-size: 20px;
+  letter-spacing: -0.01em;
+}
+.markdown h3 {
+  font-size: 17px;
+}
+.markdown :is(ul, ol) {
+  margin: 8px 0;
+  padding-left: 22px;
+}
+.markdown p + *,
+.markdown * + p {
+  margin-top: 0.75em;
+}
+.markdown li > :is(ul, ol) {
+  margin: 2px 0;
+}
+.markdown > :is(h1, h2, h3, ul, ol):first-child {
+  margin-top: 0;
+}
+.markdown > :is(ul, ol):last-child {
+  margin-bottom: 0;
+}
+.markdown a {
+  color: var(--accent-text);
+  text-decoration: underline;
+}
+.markdown img {
+  max-width: 100%;
+  height: auto;
+}
+.markdown blockquote:not(.callout) {
+  padding-left: 18px;
+  color: var(--ink-secondary);
+  font-style: italic;
+}
+.markdown table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.markdown :is(td, th) {
+  padding: 8px 12px 8px 0;
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: 15px;
+  text-align: left;
+}
+.markdown th {
+  border-bottom-color: var(--border-strong);
+  color: var(--ink-secondary);
+  font-size: 13px;
+  font-weight: 600;
+}
+.footnotes {
+  color: var(--ink-secondary);
+  font-size: 12px;
+}
+.render-error {
+  color: var(--danger-ink);
+}
+
+/* Code. The token classes are Prism's. */
+code:not(pre code) {
+  border-radius: 3px;
+  background: var(--fill-neutral);
+}
+.markdown code {
+  font: 0.86em var(--font-mono);
+}
+.markdown code:not(pre code) {
+  padding: 1px 4px;
+}
+.markdown pre {
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--sheet-subtle);
+  overflow: auto;
+}
+.token.comment {
+  color: var(--ink-muted);
+}
+.token.string {
+  color: var(--accent-text);
+}
+.token.keyword {
+  color: var(--warn-ink);
+}
+
+/* Callouts: a faint tint and a thin left rule. Only the label takes the hue. */
+.callout {
+  padding: 11px 16px;
+  border-left: 2px solid var(--note-border);
+  background: color-mix(in srgb, var(--note-bg) 70%, var(--sheet));
+  font-size: 15px;
+  line-height: 1.55;
+}
+.callout strong:first-child {
+  margin-right: 10px;
+}
+.callout > p:first-child > strong:first-child {
+  color: var(--note-ink);
+}
+.callout-warning {
+  border-left-color: var(--warn-border);
+  background: color-mix(in srgb, var(--warn-bg) 75%, var(--sheet));
+}
+.callout-warning > p:first-child > strong:first-child {
+  color: var(--warn-ink);
+}
+.callout-caution {
+  border-left-color: var(--caution-border);
+  background: color-mix(in srgb, var(--caution-bg) 75%, var(--sheet));
+}
+.callout-caution > p:first-child > strong:first-child {
+  color: var(--caution-ink);
+}
+.callout-tip,
+.callout-important {
+  border-left-color: var(--accent);
+  background: color-mix(in srgb, var(--accent-soft) 55%, var(--sheet));
+}
+:is(.callout-tip, .callout-important) > p:first-child > strong:first-child,
+:is(.callout-tip, .callout-important) strong:first-child {
+  color: var(--accent-text);
+}
+
+/*
+ * Space between the sheet's children, on top of its gap. It binds a heading to what follows it and separates it from
+ * what came before; related paragraphs and adjacent callouts sit closer together. Full-width gallery pages have no gaps.
+ */
+.sheet:not(.matrix-sheet) {
+  /* A segment holding only footnote definitions draws nothing, so it shouldn't take up a gap. */
+  > .prose-block:has(> .markdown:empty) {
+    display: none;
+  }
+  > .prose-block + .prose-block {
+    margin-top: -8px;
+  }
+  > .prose-block + .prose-block:has(.callout) {
+    margin-top: -4px;
+  }
+  > .prose-block:has(.callout) + .prose-block {
+    margin-top: 0;
+  }
+  > .prose-block:has(> .markdown > .callout) + .prose-block:has(> .markdown > .callout) {
+    margin-top: -14px;
+  }
+  > * + .prose-block:has(> .markdown > :is(h1, h2, h3):first-child) {
+    margin-top: 14px;
+  }
+  > .sheet-head + .prose-block:has(> .markdown > :is(h1, h2, h3):first-child) {
+    margin-top: 0;
+  }
+  > .prose-block:has(> .markdown > :is(h1, h2, h3):last-child) + * {
+    margin-top: -14px;
+  }
+  > .section + .section {
+    margin-top: 14px;
+  }
+  > .prose-block:has(> .markdown > :is(h1, h2, h3):last-child) + .section {
+    margin-top: -6px;
+  }
+}
+
+/* Blocks: every block type and the general note is a .section. */
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.section-title {
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.section-note {
+  color: var(--ink-secondary);
+  font-size: 14px;
+}
+/* Questions and notes end where prose ends. Triage and galleries keep the full column. */
+.sheet > :is(.choice-block, .draft-block, .general-note) {
+  max-width: var(--measure);
+}
+.general-note {
+  padding-top: 4px;
+}
+.general-note-input {
+  height: auto;
+  min-height: 64px;
+  padding: 7px 9px;
+  font-size: 15px;
+  line-height: 1.5;
+  resize: vertical;
+}
+/* Submitting without a required answer outlines the block. */
+.missing-field {
+  outline: 2px solid var(--warn-border);
+  outline-offset: 3px;
+}
+/* The words that go with a "~" mark. */
+.review-hint {
+  color: var(--warn-ink);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+/*
+ * Marks in the left margin, level with the block's title: an accent dot when the reviewer changed the answer, an amber "~"
+ * when the agent changed the question. They sit outside the text column so nothing moves when one appears.
+ * Triage marks each row instead. A draft flags its own box, so the block reads the state from there. When both apply, "~" wins.
+ * :where() keeps these weak, so compact.css and a block's own styles can adjust them.
+ */
+.choice-block,
+.draft-block,
+.gallery-block {
+  position: relative;
+}
+:where(.choice-block, .draft-block, .gallery-block)::before {
+  position: absolute;
+  left: -18px;
+  top: 1px;
+  width: 10px;
+  font: 700 15px/1.2 var(--font-mono);
+  text-align: center;
+}
+:where(
+  .choice-block.is-overridden,
+  .gallery-block.is-overridden,
+  .draft-block:has(> .md-box.is-overridden)
+)::before {
+  content: '';
+  left: -15px;
+  top: 9px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+:where(.choice-block, .draft-block, .gallery-block).needs-review::before {
+  content: '~';
+  left: -18px;
+  top: 1px;
+  width: 10px;
+  height: auto;
+  border-radius: 0;
+  background: none;
+  color: var(--warn-border);
+}

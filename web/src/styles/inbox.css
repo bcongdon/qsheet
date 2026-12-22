@@ -1,0 +1,106 @@
+/*
+ * The Inbox: the list of canvases shown at /. Its tabs share a rule with the sidebar's, in shell.css.
+ */
+.inbox-sheet {
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 20px 10px 40px;
+  overflow: auto;
+}
+.inbox-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 0 28px;
+}
+.inbox-title {
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.inbox-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 0 10px;
+  border-bottom: 1px solid var(--border-strong);
+}
+.inbox-tabs {
+  display: flex;
+  gap: 18px;
+}
+.inbox-tab {
+  height: 27px;
+}
+.inbox-filters-right {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.inbox-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.inbox-list li + li {
+  border-top: 1px solid var(--border-subtle);
+}
+/* The hover fill reaches 10px past the text on both sides. */
+.inbox-entry {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 24px;
+  margin: 0 -10px;
+  padding: 17px 10px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.inbox-entry:is(:hover, :focus-visible) {
+  background: var(--sheet-subtle);
+}
+.inbox-entry:is(:hover, :focus-visible) .inbox-canvas-name {
+  color: var(--accent-text);
+}
+.inbox-copy,
+.inbox-byline {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.inbox-canvas-name {
+  font-size: 16.5px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.inbox-summary,
+.inbox-empty {
+  color: var(--ink-secondary);
+  font-size: 14px;
+}
+.inbox-empty {
+  padding: 24px 0;
+}
+.inbox-byline {
+  max-width: 36%;
+  color: var(--ink-secondary);
+  font-size: 12px;
+  text-align: right;
+}
+@media (max-width: 700px) {
+  .inbox-entry {
+    flex-direction: column;
+    gap: 8px;
+  }
+  .inbox-byline {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    max-width: none;
+    text-align: left;
+  }
+}

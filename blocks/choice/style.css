@@ -1,0 +1,116 @@
+/*
+ * A question with options, as a list of rows or as chips on one line. The radio and checkbox marks are in controls.css
+ * and the margin marks in document.css. Picking an option never changes its text metrics, so nothing reflows.
+ */
+.choice-block .review-hint {
+  margin-top: -2px;
+}
+.choice-block.is-overridden:not(.needs-review)::before {
+  top: 8px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.choice-block.is-overridden.needs-review::before {
+  left: -15px;
+}
+
+/* Rows. The mark sits on the label's first line. */
+.radio-list {
+  gap: 0;
+}
+.radio-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  width: 100%;
+  padding: 6px 0;
+  font-size: 15px;
+  line-height: 24px;
+  text-align: left;
+}
+/* Rows have no borders, so neither of these shows; they are the colors a border would take. */
+.radio-row:is(.active-ai, .active-user) {
+  border-color: var(--border-subtle);
+}
+.radio-row:has(+ .other-row) {
+  border-bottom: 0;
+}
+.radio-row > :is(.radio-dot, .check-box) {
+  margin-top: 5px;
+}
+.choice-description {
+  display: block;
+  color: var(--ink-secondary);
+  font-size: 13.5px;
+  font-weight: 400;
+  line-height: 20px;
+}
+
+/* Chips. Picking several shows a checkbox in each chip, which carries the state, so those chips have no box. */
+.chip-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 2px 0;
+}
+.chip-group:has(.check-box) {
+  gap: 4px 24px;
+}
+.choice-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--sheet);
+  color: var(--ink-secondary);
+  font-size: 14px;
+  font-weight: 500;
+}
+.choice-chip.active-ai {
+  border-color: var(--border-strong);
+  background: var(--sheet-subtle);
+  color: var(--ink);
+}
+.choice-chip.active-user {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+.choice-chip:has(> .check-box) {
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  font-size: 15px;
+}
+.choice-chip:has(> .check-box).active-user {
+  color: var(--ink);
+}
+
+/* "Other": the text box sits inside the group, under the option it belongs to. */
+.radio-list .other-row {
+  margin-top: -3px;
+  padding: 2px 0 4px 25px;
+}
+.chip-group .other-row {
+  flex: 1 1 220px;
+  display: flex;
+}
+.other-input {
+  width: 100%;
+  height: 28px;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--sheet);
+  color: var(--ink);
+  font-size: 12.5px;
+}
+.other-input::placeholder {
+  color: var(--ink-muted);
+}
+.other-row.is-active .other-input {
+  border-color: var(--accent-border);
+}

@@ -1,0 +1,113 @@
+/*
+ * Diagrams (Mermaid, Graphviz) and math (KaTeX), alone or in the row of captioned figures app.js builds from
+ * consecutive ones.
+ */
+.markdown .diagram {
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--sheet-subtle);
+  overflow: auto;
+}
+.diagram svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: auto;
+  font-family: var(--font-sans);
+}
+.math-display {
+  padding: 10px 8px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--sheet-subtle);
+  overflow: auto;
+}
+
+/* Figures share a row evenly and stretch to one height; a wide or lone one takes the whole row. */
+.ks-viz-grid {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 24px;
+}
+.ks-card {
+  flex: 1 1 300px;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.ks-card.is-wide {
+  flex-basis: 100%;
+}
+.ks-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 0 0 8px;
+  color: var(--ink-secondary);
+  font-size: 13px;
+  font-weight: 500;
+}
+.ks-card-body {
+  flex: 1;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  min-width: 0;
+  padding: 22px 18px;
+  border-radius: 6px;
+  background: var(--sheet-subtle);
+}
+/* The panel is the box, so what's inside it has none. */
+.ks-viz-grid .prose-block {
+  width: 100%;
+  padding-right: 0;
+}
+.ks-viz-grid .markdown {
+  font-size: 15px;
+}
+.ks-viz-grid .markdown:not(:has(.diagram)) {
+  text-align: center;
+}
+.ks-viz-grid .diagram {
+  padding: 0;
+  border: 0;
+}
+.ks-viz-grid .diagram svg {
+  max-height: 460px;
+}
+.ks-viz-grid .math-display {
+  padding: 6px 0;
+  border: 0;
+  background: none;
+  font-size: 17px;
+}
+
+/* diagrams.js adds the gv- classes to whatever Graphviz drew in its default black; colors the author set are kept. */
+.graphviz .gv-line {
+  stroke: var(--ink-muted);
+}
+.graphviz .gv-solid {
+  fill: var(--ink-muted);
+}
+.graphviz .gv-node {
+  fill: var(--sheet);
+}
+.graphviz .gv-node.gv-line {
+  stroke: var(--border-strong);
+}
+.graphviz .gv-text {
+  fill: var(--ink);
+}
+.graphviz .edge .gv-text {
+  fill: var(--ink-secondary);
+}
+.graphviz text {
+  font-family: var(--font-sans);
+}
+.mermaid rect.actor {
+  rx: 6px;
+  ry: 6px;
+}
