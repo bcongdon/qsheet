@@ -27,7 +27,7 @@ export function mount(block, answer, ctx) {
 
   let wasInPage = false;
   window.addEventListener('message', onMessage);
-  reviewHint(section, answer);
+  const syncReview = reviewHint(section, answer);
   return section;
 
   function onMessage(event) {
@@ -56,6 +56,8 @@ export function mount(block, answer, ctx) {
         throw new Error('qsheet payload exceeds 64 KB');
       setAnswer(answer, value, block.default);
       if (meta !== undefined) answer.meta = meta;
+      answer.needs_review = false;
+      syncReview();
       ctx.changed();
     } catch (error) {
       console.error(error);

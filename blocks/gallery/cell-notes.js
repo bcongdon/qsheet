@@ -59,20 +59,20 @@ export function createCellNotes(gallery) {
       value: noteText(key),
       onInput: (text) => write(key, text),
     });
-    input.addEventListener('keydown', (event) => {
+    const saveButton = button('Save', () => close(), 'btn btn-quiet');
+    // Keeps focus in the field: Safari doesn't focus a clicked button, so the editor would close before the click.
+    saveButton.addEventListener('mousedown', (event) => event.preventDefault());
+    const node = el('div', 'cell-note-editor');
+    node.append(input, saveButton);
+    node.addEventListener('keydown', (event) => {
       if (event.key !== 'Enter' && event.key !== 'Escape') return;
       event.preventDefault();
       event.stopPropagation();
       close({ cancel: event.key === 'Escape' });
     });
-    const node = el('div', 'cell-note-editor');
-    input.addEventListener('blur', () => {
-      if (editor?.node === node) close({ returnFocus: false });
+    node.addEventListener('focusout', (event) => {
+      if (editor?.node === node && !node.contains(event.relatedTarget)) close({ returnFocus: false });
     });
-    node.append(
-      input,
-      button('Save', () => close(), 'btn btn-quiet'),
-    );
     editor = { key, original: input.value, node };
     tile.append(node);
     input.focus();

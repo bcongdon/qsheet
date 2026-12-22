@@ -4,25 +4,59 @@ import { notAShortcut } from '../../web/src/answer-ui.js';
 import { avoidPinned, stepScreen, stepVariant } from './state.js';
 import { DENSITIES } from './toolbar.js';
 
+// The galleries on the page, in order. They share one listener so that a key press reaches only one of them.
+const galleries = new Set();
+let lastFocused = null;
+
 /** Listens on the document so shortcuts work with nothing focused, and in the lightbox, which is outside the block. */
 export function listenForKeys(gallery) {
-  const onKeydown = (event) => {
-    // Views have no unmount, so the listener removes itself once the page has replaced this block.
-    if (!gallery.section.isConnected) {
-      document.removeEventListener('keydown', onKeydown);
-      gallery.lightbox.remove();
-      return;
-    }
-    handleKey(gallery, event);
-  };
-  document.addEventListener('keydown', onKeydown);
+  galleries.add(gallery);
+  gallery.section.addEventListener('focusin', () => {
+    lastFocused = gallery;
+  });
+  document.addEventListener('keydown', onKeydown); // adding the same listener again does nothing
+}
+
+function onKeydown(event) {
+  forgetReplaced();
+  const gallery = galleryInUse();
+  if (gallery) handleKey(gallery, event);
+}
+
+/** Views have no unmount, so galleries the page has replaced are dropped at the next key press. */
+function forgetReplaced() {
+  for (const gallery of galleries) {
+    if (gallery.section.isConnected) continue;
+    galleries.delete(gallery);
+    gallery.lightbox.remove();
+  }
+}
+
+/** The gallery with focus. With nothing focused: an open lightbox's, else the last one focused, else the first in view. */
+function galleryInUse() {
+  const all = [...galleries];
+  const active = document.activeElement;
+  const focused = all.find(({ section, lightbox }) =>
+    (lightbox.isOpen() ? lightbox : section).contains(active),
+  );
+  if (focused || active !== document.body) return focused;
+  return (
+    all.find(({ lightbox }) => lightbox.isOpen()) ??
+    all.find((gallery) => gallery === lastFocused) ??
+    all.find(isInView)
+  );
+}
+
+/** Whether any of its images show between the page's top bar and footer. */
+function isInView({ section, grid }) {
+  const images = grid.node.getBoundingClientRect();
+  const page = section.closest('.workspace-scroll').getBoundingClientRect();
+  return images.bottom > page.top && images.top < page.bottom;
 }
 
 function handleKey(gallery, event) {
   const { lightbox } = gallery;
   const active = document.activeElement;
-  const inView = lightbox.isOpen() ? lightbox : gallery.section;
-  if (!inView.contains(active) && active !== document.body) return;
 
   if (lightbox.isOpen() && event.key === 'Escape' && !inputFocus(active)) {
     event.preventDefault();

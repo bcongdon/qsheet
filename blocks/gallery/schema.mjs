@@ -31,9 +31,14 @@ function validateMatrix(block, check) {
 const keepKeys = (notes, keys) =>
   Object.fromEntries(Object.entries(notes || {}).filter(([key]) => keys.has(key)));
 
+/** Without rows, a variant's one image counts as a row with this ID. */
+export const ONLY_ROW = 'image';
+
 /** Cell notes are keyed `variant:row`. */
 const cellKeys = (block) =>
-  block.variants.flatMap((variant) => block.rows.map((row) => `${variant.id}:${row.id}`));
+  block.variants.flatMap((variant) =>
+    (block.rows ?? [{ id: ONLY_ROW }]).map((row) => `${variant.id}:${row.id}`),
+  );
 
 function imageRef(object, key) {
   return {
@@ -83,7 +88,7 @@ variants:
     // Notes survive even when the pick doesn't, as long as what they are about is still there.
     carried.variant_notes = keepKeys(answer.variant_notes, new Set(variantIds(block)));
     carried.overall_note = answer.overall_note ?? '';
-    if (block.rows) carried.cell_notes = keepKeys(answer.cell_notes, new Set(cellKeys(block)));
+    if (answer.cell_notes) carried.cell_notes = keepKeys(answer.cell_notes, new Set(cellKeys(block)));
     return carried;
   },
 

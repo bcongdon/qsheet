@@ -119,6 +119,16 @@ test('a review flag keeps a row ID that contains a slash', () => {
   });
 });
 
+test('notes on the images of a gallery without rows survive a revision', () => {
+  const block = parseBlock(
+    'gallery',
+    'id: icons\nallow_cell_notes: true\nvariants: [{id: a, label: A, src: a.png}, {id: b, label: B, src: b.png}]',
+  );
+  const answer = { ...initialAnswer(block), cell_notes: { 'a:image': 'Keep', 'gone:image': 'Drop' } };
+  const { draft } = revise(block, structuredClone(block), answer);
+  assert.deepEqual(draft.blocks.icons.cell_notes, { 'a:image': 'Keep' });
+});
+
 test('a cell note survives when the IDs it is about contain a colon', () => {
   const block = parseBlock(
     'gallery',

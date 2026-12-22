@@ -1,6 +1,7 @@
 // What the gallery is showing and where the user is in it. No DOM and no answer here, only plain data and the
 // functions that read or move it. Variants and screens are addressed by their position on the page, because blind
 // order changes which variant is at a position.
+import { ONLY_ROW } from './schema.mjs';
 
 export function createState(block) {
   const authorOrder = block.variants.map((variant) => variant.id);
@@ -10,7 +11,7 @@ export function createState(block) {
     block,
     isMatrix: !!block.rows,
     // A plain gallery is treated as a matrix with one unnamed screen.
-    screens: block.rows || [{ id: 'image', label: 'Image' }],
+    screens: block.rows || [{ id: ONLY_ROW, label: 'Image' }],
     authorOrder,
     shuffledOrder,
 
@@ -79,10 +80,12 @@ export function avoidPinned(state, step = 1) {
   if (state.variantIndex === state.pinnedIndex && state.order.length > 1) stepVariant(state, step);
 }
 
-/** Switches between author and shuffled order, staying on the same variant. */
+/** Switches between author and shuffled order, keeping the same variant current and the same one pinned. */
 export function toggleBlind(state) {
-  const { id } = variantAt(state, state.variantIndex);
+  const { id: currentId } = variantAt(state, state.variantIndex);
+  const { id: pinnedId } = variantAt(state, state.pinnedIndex);
   state.blind = !state.blind;
   state.order = state.blind ? state.shuffledOrder : state.authorOrder;
-  state.variantIndex = Math.max(0, state.order.indexOf(id));
+  state.variantIndex = state.order.indexOf(currentId);
+  state.pinnedIndex = state.order.indexOf(pinnedId);
 }

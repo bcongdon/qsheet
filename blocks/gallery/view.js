@@ -31,7 +31,7 @@ export const fillsPage = (block) => !!block.rows;
 export function mount(block, answer, ctx) {
   const state = createState(block);
   answer.variant_notes ||= {};
-  if (state.isMatrix) answer.cell_notes ||= {};
+  if (block.allow_cell_notes || state.isMatrix) answer.cell_notes ||= {};
   answer.overall_note ||= '';
   // The agent needs the order to know which variant "Option B" in a note means.
   if (state.blind) answer.blind_order = [...state.shuffledOrder];
