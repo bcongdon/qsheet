@@ -126,3 +126,20 @@ test('the sidebar stays open or closed across pages; narrow screens start closed
   await page.setViewportSize({width:1440,height:900});await open(page,base,c.meta.id);assert.equal(await collapsed(),false);
   assert.deepEqual(errors,[]);
 });
+
+test('a read-only page has no annotation markers and nothing reacts to hover except what still works',{timeout:60000},async t=>{
+  const {page,errors}=await browserFixture(t,{example:'every-state.md',all:false});
+  assert.ok(await page.locator('.annot-margin-btn').count()>0);
+  await page.locator('#footerSubmitBtn').click();const anyway=page.getByRole('button',{name:'Submit anyway'});if(await anyway.isVisible())await anyway.click();
+  await page.locator('.sheet.is-readonly').waitFor();assert.equal(await page.locator('.annot-margin-btn').count(),0);
+  const look=n=>n.evaluate(e=>{const s=getComputedStyle(e);return [s.backgroundColor,s.color,s.borderColor,s.boxShadow,s.textDecorationLine].join('|');});
+  let checked=0;
+  for(const query of ['.triage-list .triage-row','.triage-table tbody.triage-row','.seg-btn:disabled','.matrix-opt:disabled','.radio-row:disabled','.choice-chip:disabled'])for(const node of (await page.locator('.sheet '+query).all()).slice(0,4)){
+    await node.scrollIntoViewIfNeeded();await page.mouse.move(1,1);const rest=await look(node),box=await node.boundingBox();
+    await page.mouse.move(box.x+box.width/2,box.y+box.height/2);await page.waitForTimeout(200);assert.equal(await look(node),rest,query);checked++;
+  }
+  assert.ok(checked>12);
+  // Filters and rationales still work on a read-only page.
+  await page.locator('.rationale-toggle').first().click();assert.equal(await page.locator('.rationale-body').first().isVisible(),true);
+  await screenshot(page,'readonly');assert.deepEqual(errors,[]);
+});

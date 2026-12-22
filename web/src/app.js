@@ -165,6 +165,7 @@ async function renderCanvas(){
   workspace.classList.toggle('matrix-scroll',hasMatrix);
   workspace.replaceChildren();
   const sheet=el('article',hasMatrix?'sheet matrix-sheet':'sheet'),head=el('div','sheet-head');head.append(el('h1','sheet-title',boot.meta.title),el('span','sheet-meta',`v${model.rev}${boot.meta.session?` · ${boot.meta.session}`:''}`));sheet.append(head);
+  sheet.classList.toggle('is-readonly',readonly);
   if(readonly)sheet.append(el('div','readonly-banner',boot.readonly?`Revision v${model.rev} · Read-only`:boot.meta.status==='cancelled'?'Dismissed · Your answers were kept. Use Undo dismiss to keep working.':'Submitted · Read-only'));
   const ctx={changed,readonly,boot,review:arrivedForReview};
   const entries=[];

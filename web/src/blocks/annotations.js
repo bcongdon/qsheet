@@ -3,7 +3,7 @@ const tagLabel=value => value ? value[0].toUpperCase()+value.slice(1) : '';
 const plusIcon=() => {const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 10 10');svg.setAttribute('aria-hidden','true');const path=document.createElementNS('http://www.w3.org/2000/svg','path');path.setAttribute('d','M5 1.5v7M1.5 5h7');svg.append(path);return svg;};
 export function mountAnnotations(segment,proseElement,annotations,ctx) {
  const wrap=el('div','prose-block ks-prose-block');wrap.dataset.blockId=segment.block_id;wrap.tabIndex=0;wrap.append(proseElement);
- const list=el('div','annot-list'), plus=button('',() => compose(''),'annot-margin-btn');plus.append(plusIcon());plus.title='Annotate (M)';plus.setAttribute('aria-label',`Annotate ${segment.block_id}`);plus.disabled=!!ctx.readonly;
+ const list=el('div','annot-list'), plus=button('',() => compose(''),'annot-margin-btn');plus.append(plusIcon());plus.title='Annotate (M)';plus.setAttribute('aria-label',`Annotate ${segment.block_id}`);
  const popover=button('',() => {popover.classList.remove('open');compose(pendingQuote);},'sel-popover');popover.append(el('span','','Annotate'),el('kbd','','M'));popover.setAttribute('aria-label','Annotate selected text');
  let pendingQuote='',composer;
  const draw=() => {
@@ -46,5 +46,5 @@ export function mountAnnotations(segment,proseElement,annotations,ctx) {
      if(inside || wrap.contains(document.activeElement)){event.preventDefault();compose(inside?selection.toString():'');popover.classList.remove('open');}
    }
  };
- document.addEventListener('keydown',onKey);wrap.append(plus,list,popover);draw();return wrap;
+ document.addEventListener('keydown',onKey);if(!ctx.readonly)wrap.append(plus);wrap.append(list,popover);draw();return wrap;
 }

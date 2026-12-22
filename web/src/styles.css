@@ -1376,3 +1376,8 @@ kbd{display:inline-flex;align-items:center;justify-content:center;min-width:17px
 @media(max-width:1079px){.app-shell:not(.rail-collapsed)>.main::after{content:'';position:fixed;inset:0;z-index:50;background:rgba(15,18,22,.32)}}
 /* Lines up with the tabs and item titles above and below it. */
 .rail-empty{padding:7px 10px}
+
+/* Hover means "you can use this", so controls that are off don't react, and rows on a read-only page don't light up. Links still work. */
+.sheet button:disabled{pointer-events:none}.sheet button:disabled a{pointer-events:auto}
+.is-readonly .triage-list .triage-row:not(.needs-review):hover{background:transparent}
+.is-readonly .triage-list .triage-row:not(.needs-review):nth-child(even of .triage-row:not([hidden])):hover{background:color-mix(in srgb,var(--ink) 3%,transparent)}
