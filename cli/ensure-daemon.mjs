@@ -73,9 +73,12 @@ async function stopDaemon(address) {
   throw new Error('Old qsheet daemon did not shut down');
 }
 
-/** Another copy of qsheet at the same version is fine; two copies would otherwise keep replacing each other. */
+/**
+ * Another copy of qsheet at the same version is fine; two copies would otherwise keep replacing each other. A daemon
+ * that doesn't say where it runs from is older than this check.
+ */
 const isCurrent = ({ version, root, build }) =>
-  version === VERSION && (root !== PACKAGE_ROOT || build === buildId());
+  version === VERSION && !!root && (root !== PACKAGE_ROOT || build === buildId());
 
 /** The running daemon's health, or null if one has to be started. Stops one running older code, as after a pull. */
 async function findCompatible(directory, address) {
