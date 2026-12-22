@@ -158,6 +158,26 @@ rows:
   assert.notEqual(rows[0].sig, signatureWithoutOptions('One'));
 });
 
+test('names the author made up are signed even when they match a field left out of signatures', () => {
+  for (const name of ['line', 'default', 'rationale', 'sig']) {
+    const queue = (text) => parseTriage(`rows: [{id: a, cells: {task: One, ${name}: ${text}}}]`);
+    assert.notEqual(queue('Before').rows[0].sig, queue('After').rows[0].sig, name);
+    assert.notEqual(queue('Before').sig, queue('After').sig, name);
+  }
+  const withOption = (text) =>
+    parseBlock(
+      'triage',
+      `id: t\nactions: [default]\nrows: [{id: a, cells: {task: One}, options: {default: ${text}}}]`,
+    ).rows[0].sig;
+  assert.notEqual(withOption('Before'), withOption('After'));
+  const withScreen = (src) =>
+    parseBlock(
+      'gallery',
+      `id: g\nrows: [{id: default, label: Home}]\nvariants: [{id: a, label: A, images: {default: ${src}}}]`,
+    ).sig;
+  assert.notEqual(withScreen('a.png'), withScreen('b.png'));
+});
+
 test('triage rejects unknown layouts, unknown actions in options, and groups that are not text', () => {
   for (const [rest, message] of [
     ['layout: grid\nrows:\n  - {id: a, cells: {task: One}}', /Invalid layout/],

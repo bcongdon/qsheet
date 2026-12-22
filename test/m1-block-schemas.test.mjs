@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import { parseDocument } from '../cli/dsl-parser.mjs';
 import { reviseDraft } from '../cli/revisions.mjs';
 import { schemas } from '../blocks/schemas.mjs';
-import { initialBlocks, parseReviewFlags } from '../core/form.mjs';
+import { initialBlocks, missingRequired, parseReviewFlags } from '../core/form.mjs';
 
 const examplesDir = new URL('../examples/', import.meta.url);
 const examplePages = fs
@@ -43,6 +43,7 @@ for (const [type, schema] of Object.entries(schemas)) {
       'validate',
       'initialAnswer',
       'isValidValue',
+      'isAnswered',
       'acceptAnswer',
       'carryAnswer',
       'signedParts',
@@ -95,6 +96,21 @@ for (const [type, schema] of Object.entries(schemas)) {
     }
   });
 }
+
+test('a required triage is answered once every enabled row has an action', () => {
+  const block = parseBlock(
+    'triage',
+    `id: queue
+required: true
+actions: [run, skip]
+rows: [{id: a, cells: {t: A}, default: run}, {id: b, cells: {t: B}}, {id: c, cells: {t: C}, disabled: true}]`,
+  );
+  const document = asDocument(block);
+  const blocks = initialBlocks(document);
+  assert.deepEqual(missingRequired(document, blocks), ['queue']);
+  blocks.queue.rows.b.action.value = 'skip';
+  assert.deepEqual(missingRequired(document, blocks), []);
+});
 
 test('a review flag keeps a row ID that contains a slash', () => {
   assert.deepEqual(parseReviewFlags(['release', 'queue/web/42', 'queue/api']), {

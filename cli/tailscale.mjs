@@ -24,14 +24,24 @@ export function servedURL(port) {
   return url;
 }
 
-/** Whether Tailscale Funnel looks to be putting a port on the public internet. */
+/**
+ * Whether a serve config puts a local port on the public internet. The config lists every address `tailscale serve`
+ * answers; `AllowFunnel` says which of them are public.
+ */
+export function isFunneledBy(config, port) {
+  const ours = new RegExp(`//(127\\.0\\.0\\.1|localhost):${port}(/|$)`);
+  const leadsHere = (host) =>
+    Object.values(config.Web?.[host]?.Handlers || {}).some((handler) => ours.test(handler.Proxy));
+  const publicHosts = Object.entries(config.AllowFunnel || {}).filter(([, isPublic]) => isPublic === true);
+  if (publicHosts.some(([host]) => leadsHere(host))) return true;
+  // A funnel started without --bg is listed under its own session.
+  return Object.values(config.Foreground || {}).some((session) => isFunneledBy(session, port));
+}
+
 export function isFunneled(port) {
   try {
-    const status = tailscaleStatus('funnel');
-    const text = JSON.stringify(status);
-    const isOn = Object.values(status.AllowFunnel || {}).some(Boolean) || text.includes('true');
-    return isOn && text.includes(`:${port}`);
+    return isFunneledBy(tailscaleStatus('funnel'), port);
   } catch {
-    return false;
+    return false; // not installed, or not running
   }
 }

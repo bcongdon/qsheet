@@ -33,8 +33,9 @@ The default export is `defineBlock({ ... })` from `core/block.mjs`. `type`, `exa
 | `initialAnswer(block)` | The answer before the user touches anything. Build fields with `answerField(value, default)` so attribution works. `type` is added for you. |
 | `rawBody` | Optional. The field that receives the text below a `---` line, such as `'default'` for drafts. |
 | `isValidValue(block, value)` | Whether a value is one this block could produce. Used on submitted answers, and to decide if an old one survives a revision. `null` means unanswered and is always valid. By default, any JSON up to 64 KB. `isPick` covers choosing from a list. |
+| `isAnswered(block, answer)` | Whether a `required` block has been answered. By default, when its value isn't empty. |
 | `acceptAnswer(block, answer)` | Checks a submitted answer and returns it with attribution recomputed. Throws `badRequest(...)` (`core/errors.mjs`) if it's malformed. Never trust what the browser says about who chose what. |
-| `carryAnswer({ oldBlock, block, answer, fresh, revision })` | The answer to start a new revision with. `fresh` is its initial answer and `revision` the one `answer` is from. Use `carryField` for each field. |
+| `carryAnswer({ oldBlock, block, answer, fresh, revision })` | The answer to start a new revision with. `fresh` is its initial answer and `revision` the one `answer` is from. Use `carryField` for each field, or `carryValue` for the block's own. Keep anything else the user typed. |
 | `signedParts(block)` | `[{ part, content }]` for parts that are reviewed one by one. Each `part` gets a `sig` computed from `content`, for `carryAnswer` to compare. The block itself always has one. |
 | `fields(answer)` | The attributed fields inside an answer, for counting. Most blocks have one, the answer itself; triage has two per row. |
 | `reviewedParts(answer)` | `{ [part id]: field }` when parts are flagged "needs review" one by one, as triage rows are. `null`, the default, when the whole answer is. |

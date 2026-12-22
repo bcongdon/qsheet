@@ -112,6 +112,66 @@ test('untouched defaults adopt new suggestion', () => {
   assert.equal(release.carried_from_revision, undefined);
 });
 
+test('an answer nobody gave takes a first suggestion, and a new one when the question changes too', () => {
+  const store = new Store(tempDir());
+  const withoutDefault = releasePage().replace('\ndefault: yes', '');
+  const canvas = store.create(withoutDefault);
+  const { id } = canvas.meta;
+  store.saveDraft(id, { blocks: initialBlocks(canvas.document) });
+  const suggested = store.update(id, releasePage()).draft.blocks.release;
+  assert.deepEqual([suggested.value, suggested.source, suggested.untouched], ['yes', 'ai_default', true]);
+  const reworded = store.update(id, releasePage({ prompt: 'Ship now?', suggested: 'no' })).draft.blocks
+    .release;
+  assert.deepEqual([reworded.value, reworded.source, reworded.untouched], ['no', 'ai_default', true]);
+  assert.equal(reworded.needs_review, true);
+});
+
+test('a confirmed suggestion stays confirmed, even when the agent then suggests something else', () => {
+  const { store, canvas, id } = releaseStore();
+  const blocks = initialBlocks(canvas.document);
+  blocks.release.untouched = false;
+  store.saveDraft(id, { blocks });
+  const kept = store.update(id, releasePage()).draft.blocks.release;
+  assert.deepEqual([kept.value, kept.source, kept.untouched], ['yes', 'ai_default', false]);
+  assert.equal(kept.carried_from_revision, 1);
+  const disagreed = store.update(id, releasePage({ suggested: 'no' })).draft.blocks.release;
+  assert.deepEqual([disagreed.value, disagreed.source, disagreed.untouched], ['yes', 'user_override', false]);
+  assert.equal(disagreed.ai_default, 'no');
+  assert.equal(disagreed.needs_review, undefined);
+});
+
+test('text typed beside an answer survives whatever happens to the answer', () => {
+  const store = new Store(tempDir());
+  const page = ({ suggested = 'other', prompt = 'Where?', options = '{value: a, label: A}' } = {}) =>
+    block(
+      'choice',
+      `id: place\nprompt: ${prompt}\nallow_other: true\noptions: [${options}, {value: b, label: B}]\ndefault: ${suggested}`,
+    ) +
+    '\n\n' +
+    block(
+      'gallery',
+      `id: icon\nprompt: ${prompt}\nvariants: [{id: a, label: A, src: "data:,"}, {id: b, label: B, src: "data:,"}]\ndefault: ${suggested === 'other' ? 'a' : 'b'}`,
+    );
+  const canvas = store.create(page());
+  const { id } = canvas.meta;
+  const saved = initialBlocks(canvas.document);
+  saved.place.other_text = 'The roof';
+  saved.icon.overall_note = 'Softer corners';
+  const revised = (changes, blocks = saved) => {
+    store.saveDraft(id, { blocks });
+    const { place, icon } = store.update(id, page(changes)).draft.blocks;
+    assert.equal(place.other_text, 'The roof');
+    assert.equal(icon.overall_note, 'Softer corners');
+    return [place.value, icon.value];
+  };
+  assert.deepEqual(revised(), ['other', 'a']);
+  assert.deepEqual(revised({ suggested: 'b' }), ['b', 'b']);
+  const picked = structuredClone(saved);
+  Object.assign(picked.place, { value: 'a', untouched: false });
+  // Changing the options away from what was picked clears the pick.
+  assert.deepEqual(revised({ options: '{value: c, label: C}' }, picked), [null, 'a']);
+});
+
 test('changed signatures retain valid prior values for review and clear invalid ones', () => {
   const { store, id } = releaseStore();
   store.saveDraft(id, { blocks: { release: pickedNo() } });

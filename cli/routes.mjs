@@ -148,7 +148,8 @@ function showCanvas({ store }, { res, params, query }) {
 async function saveDraft({ store, feed }, { req, res, params }) {
   const draft = await readBody(req);
   const saved = store.saveDraft(params.id, draft);
-  feed.publish({ event: 'draft', id: params.id, rev: draft.rev || draft.revision });
+  const { session } = store.get(params.id).meta;
+  feed.publish({ event: 'draft', id: params.id, rev: draft.rev || draft.revision, session });
   sendJSON(res, saved);
 }
 
