@@ -1,0 +1,63 @@
+import { button, el, withKeys } from './dom.js';
+import { stats } from './model.js';
+import { nextPendingCanvas } from './page-state.js';
+
+/** The bar at the bottom of a canvas: what state the answers are in, and what the user can do with them. */
+export function createFooter(state, { onReset, onReopen, onDismiss, onSubmit, onNext }) {
+  const { boot } = state;
+  const status = el('span', 'footer-status');
+
+  const resetButton = button('Reset', onReset, 'btn-text');
+  resetButton.title = 'Reset all answers on this canvas';
+  const reopenButton = button('Undo dismiss', onReopen, 'btn');
+  reopenButton.hidden = true;
+  const dismissButton = button('Dismiss', onDismiss, 'btn btn-quiet');
+  dismissButton.title = 'Close without answering. Your answers are kept, and you can undo this.';
+  const submitButton = withKeys(button('Submit', onSubmit, 'btn btn-primary'), '⌘', '↵');
+  submitButton.id = 'footerSubmitBtn';
+  // Once this canvas is answered, the next pending one takes Submit's place, on the same shortcut.
+  const nextButton = withKeys(button('Next canvas', onNext, 'btn btn-primary'), '⌘', '↵');
+  nextButton.id = 'footerNextBtn';
+
+  const actions = el('div', 'footer-actions');
+  actions.append(resetButton, reopenButton, dismissButton, submitButton, nextButton);
+  const node = el('footer', 'sticky-footer');
+  node.append(status, actions);
+
+  /** Redraws from the page state; safe to call at any time. */
+  function update() {
+    if (!state.model) return;
+    const { readonly } = state;
+    const next = nextPendingCanvas(state);
+    status.textContent = statusText(state);
+    resetButton.hidden = readonly;
+    reopenButton.hidden = !isDismissed(boot) || boot.mode === 'static' || !!boot.readonly;
+    dismissButton.hidden = readonly;
+    submitButton.hidden = !!next;
+    submitButton.disabled = readonly || state.submitting;
+    if (boot.meta.mode === 'report') submitButton.firstChild.textContent = reportLabel(state.model);
+    nextButton.hidden = !next;
+    nextButton.title = next ? next.title : '';
+  }
+
+  return { node, update };
+}
+
+const isDismissed = (boot) => boot.meta.status === 'cancelled';
+
+function statusText({ boot, model, readonly, submission, saveStatus }) {
+  if (isDismissed(boot)) return 'Dismissed';
+  if (readonly) return 'Read-only';
+  if (submission) return 'Submitted';
+  const { user_overrides, user_inputs, annotations } = stats(model);
+  const modified = user_overrides + user_inputs;
+  const parts = [saveStatus];
+  if (modified) parts.push(`${modified} modified`);
+  if (annotations) parts.push(`${annotations} annotation${annotations === 1 ? '' : 's'}`);
+  return parts.join(' · ');
+}
+
+/** A report asks no questions, so there is nothing to submit but annotations. */
+function reportLabel({ annotations }) {
+  return annotations.length ? `Send ${annotations.length} annotations` : 'Done';
+}
