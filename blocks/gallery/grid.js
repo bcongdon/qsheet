@@ -18,7 +18,7 @@ export function createGrid(gallery) {
     if (state.isMatrix) node.replaceChildren(drawTable(gallery, drawCell));
     else {
       const columns = gallery.block.columns || Math.min(3, state.order.length);
-      node.style.gridTemplateColumns = `repeat(${columns}, minmax(0,1fr))`;
+      node.style.setProperty('--columns', columns);
       node.replaceChildren(...state.order.map((_id, index) => drawVariantCard(gallery, index, drawCell)));
     }
     syncPicks(gallery);

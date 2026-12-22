@@ -315,6 +315,7 @@ test(
     for (const query of [
       '.triage-list .triage-row',
       '.triage-table tbody.triage-row',
+      '.triage-table .triage-row td',
       '.seg-btn:disabled',
       '.matrix-opt:disabled',
       '.radio-row:disabled',
@@ -434,4 +435,58 @@ test('typing beside a suggested Other confirms it', { timeout: 60000 }, async (t
   await page.locator('.other-input').fill('The roof');
   const { place } = JSON.parse(await page.locator('#jsonPreview').textContent()).blocks;
   assert.deepEqual([place.value, place.untouched, place.other_text], ['other', false, 'The roof']);
+});
+
+test('flagged questions wear an amber "~" and stay amber on hover', { timeout: 60000 }, async (t) => {
+  const { page, base, store } = await browserFixture(t, { example: 'every-state.md', all: false });
+  await openFlagged(page, base, store);
+  const widget = await page.locator('.html-block').evaluate((node) => {
+    const mark = getComputedStyle(node, '::before');
+    return [getComputedStyle(node).borderLeftWidth, mark.content, mark.position];
+  });
+  assert.deepEqual(widget, ['0px', '"~"', 'absolute']);
+
+  const fill = (selector) =>
+    page.locator(selector).evaluate((node) => {
+      // Painting the color gives plain numbers, whatever notation the browser reports a mix in.
+      const context = document.createElement('canvas').getContext('2d');
+      for (const color of ['#fff', getComputedStyle(node).backgroundColor]) {
+        context.fillStyle = color;
+        context.fillRect(0, 0, 1, 1);
+      }
+      return [...context.getImageData(0, 0, 1, 1).data.slice(0, 3)];
+    });
+  const restAndHover = async (selector) => {
+    await page.mouse.move(1, 1);
+    const rest = await fill(selector);
+    await page.locator(selector).hover();
+    return [rest, await fill(selector)];
+  };
+  for (const id of ['odd', 'even']) {
+    const [rest, hover] = await restAndHover(`.triage-list [data-row-id="${id}"]`);
+    assert.deepEqual(hover, rest, id);
+  }
+  const [rest, hover] = await restAndHover('.triage-table [data-row-id="flagged"] .triage-main td:first-child');
+  const step = Math.max(...rest.map((channel, index) => Math.abs(channel - hover[index])));
+  assert.ok(step > 0 && step < 20, `${rest} to ${hover}`);
+});
+
+test('in a callout only the label takes the accent colour', { timeout: 60000 }, async (t) => {
+  const { page, base, store } = await browserFixture(t, { example: 'every-state.md', all: false });
+  const kinds = ['TIP', 'IMPORTANT', 'NOTE', 'WARNING'];
+  const callout = (kind) => `> [!${kind}]\n> First.\n>\n> **Bold** opens this one.\n`;
+  const { meta } = store.create(kinds.map(callout).join('\n'));
+  await open(page, base, meta.id);
+  const looks = await page.locator('.callout').evaluateAll((callouts) =>
+    callouts.map((node) => {
+      const look = (element) => [getComputedStyle(element).color, getComputedStyle(element).marginRight];
+      const [label, bold] = [...node.querySelectorAll('strong')].map(look);
+      return { label, bold, text: getComputedStyle(node).color };
+    }),
+  );
+  assert.equal(looks.length, kinds.length);
+  for (const { label, bold, text } of looks) {
+    assert.notEqual(label[0], text);
+    assert.deepEqual(bold, [text, '0px']);
+  }
 });

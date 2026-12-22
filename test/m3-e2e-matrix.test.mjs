@@ -323,3 +323,16 @@ test('Save on a screenshot note returns focus to the screenshot', { timeout: 600
   await page.locator('.variant-note-input').first().focus();
   assert.equal(await page.locator('.cell-note-editor').count(), 0);
 });
+
+test('gallery cards go to one column on a phone', { timeout: 60000 }, async (t) => {
+  const fixture = await browserFixture(t, { example: 'matrix-32.md', all: false });
+  const { page } = fixture;
+  await openGalleries(fixture, ['one'], 'columns: 2\n');
+  const columns = () =>
+    page
+      .locator('.gallery-1d-card')
+      .evaluateAll((cards) => new Set(cards.map((card) => card.getBoundingClientRect().left)).size);
+  assert.equal(await columns(), 2);
+  await page.setViewportSize({ width: 480, height: 800 });
+  assert.equal(await columns(), 1);
+});
