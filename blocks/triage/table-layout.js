@@ -1,0 +1,117 @@
+// `layout: table` and `layout: matrix`: real columns under a header row. In a table the last column holds all the
+// actions; in a matrix every action is a column of its own, and a row may give text for each in `options`.
+import { el } from '../../web/src/dom.js';
+import { reviewHint } from '../../web/src/answer-ui.js';
+import { columnClass, inlineMarkdown, renderCell } from './cells.js';
+import { extrasLine } from './row-extras.js';
+
+const isMatrix = (view) => view.layout === 'matrix';
+const columnCount = (view) => view.columns.length + (isMatrix(view) ? view.block.actions.length : 1);
+
+export function drawContainer(view) {
+  const table = el('table', 'triage-table');
+  const head = el('thead');
+  const headRow = el('tr');
+  for (const column of view.columns) headRow.append(el('th', columnClass(column), column.label));
+  if (isMatrix(view))
+    for (const action of view.block.actions) headRow.append(el('th', 'col-option', action.label));
+  else headRow.append(el('th', 'col-action', view.multi ? 'Actions' : 'Action'));
+  head.append(headRow);
+  table.append(head);
+  // Links inside a matrix option open the link rather than picking the option.
+  table.addEventListener(
+    'click',
+    (event) => {
+      if (event.target.closest('a') && event.target.closest('.matrix-opt')) event.stopPropagation();
+    },
+    true,
+  );
+  return table;
+}
+
+export function drawGroupHead(view, name) {
+  const head = el('tbody', 'triage-group');
+  const headRow = el('tr');
+  const cell = el('th', '', name);
+  cell.colSpan = columnCount(view);
+  cell.scope = 'colgroup';
+  headRow.append(cell);
+  head.append(headRow);
+  return head;
+}
+
+/** A row is its own <tbody>, so its main line and the line under it hide, hover and focus as one. */
+export function drawRow(view, parts) {
+  const { row, note, rationale, detail, flagged } = parts;
+  const node = el('tbody', 'triage-row');
+  const main = el('tr', 'triage-main');
+  for (const column of view.columns) {
+    const cell = el('td', columnClass(column));
+    cell.append(renderCell(column, row.cells[column.key], view.ctx));
+    main.append(cell);
+  }
+  if (isMatrix(view))
+    main.append(...view.block.actions.map((action) => drawMatrixOption(view, parts, action)));
+  else main.append(drawActionCell(parts));
+  node.append(main);
+
+  if (detail || rationale || flagged) {
+    const { subRow, syncReview } = drawSubRow(view, parts);
+    node.append(subRow);
+    return { node, syncReview };
+  }
+  // A matrix row with nothing under it keeps its note under the row's title cell.
+  if (note && isMatrix(view)) {
+    const titleCell = main.querySelector('td:not(.col-number):not(.col-option)') || main.firstChild;
+    titleCell.append(note.slot);
+  }
+  return { node, syncReview: null };
+}
+
+// Table layout: the note sits with the actions it qualifies.
+function drawActionCell({ note, actionGroup }) {
+  const cell = el('td', 'col-action');
+  cell.append(actionGroup());
+  if (note) cell.append(note.slot);
+  return cell;
+}
+
+function drawMatrixOption(view, { row, optionButton }, action) {
+  const cell = el('td', 'col-option');
+  const option = optionButton(action, 'matrix-opt', '');
+  const text = row.options?.[action.value];
+  option.setAttribute('aria-label', text ? `${action.label}: ${withoutMarkdown(text)}` : action.label);
+  option.append(el('span', view.multi ? 'check-box' : 'radio-dot'));
+  if (text) option.append(inlineMarkdown(text, view.ctx, 'matrix-opt-text'));
+  cell.append(option);
+  return cell;
+}
+
+/** Keeps a link's text and drops emphasis and code marks, for screen readers. */
+const withoutMarkdown = (text) =>
+  String(text)
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/[*_`~]/g, '');
+
+/** The full-width line under a row, for its detail, review hint and rationale. */
+function drawSubRow(view, { note, rationale, detail, flagged, actionAnswer }) {
+  const subRow = el('tr', 'triage-sub-row');
+  const cell = el('td');
+  const wrap = el('div', 'triage-sub');
+  const text = el('div', 'triage-sub-text');
+  cell.colSpan = columnCount(view);
+  // Under a leading number column, details line up with the title rather than the number.
+  if (view.columns.length > 1 && view.columns[0].type === 'number') {
+    subRow.append(el('td', 'col-number'));
+    cell.colSpan = columnCount(view) - 1;
+  }
+  if (detail) text.append(detail);
+  const syncReview = flagged ? reviewHint(text, actionAnswer) : null;
+  // Matrix layout: the note follows the row's description, on one line with the rationale.
+  const matrixNote = isMatrix(view) ? note : null;
+  if (rationale || matrixNote) text.append(...extrasLine(rationale, matrixNote));
+  wrap.append(text);
+  cell.append(wrap);
+  subRow.append(cell);
+  return { subRow, syncReview };
+}

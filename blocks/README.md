@@ -45,7 +45,7 @@ An unchanged question must keep its signature, or people are asked to check answ
 
 ## `view.js`
 
-Export `mount(block, answer, ctx)` and return an element. Change `answer` in place with the helpers in `core/answers.mjs` (`setAnswer`, `toggleMulti`), set `answer.needs_review = false` when the user answers, then call `ctx.changed()` to save.
+Export `mount(block, answer, ctx)` and return an element. It's called once; after that the view redraws itself. `answer` is the live answer: change it in place, then call `ctx.changed()` to save.
 
 - `ctx.readonly`: draw it, but accept no input.
 - `ctx.boot`: the page's data: `meta`, `document`, `rev`, `basePath`.
@@ -53,4 +53,18 @@ Export `mount(block, answer, ctx)` and return an element. Change `answer` in pla
 
 Export `prepare(boot)` too if something asynchronous has to happen before the first draw.
 
-Use what's already there so a new block looks like the others: `el` and `button` (`web/src/dom.js`), `activeClass` and `reviewHint` (`web/src/answer-ui.js`), `renderInline` and `renderMarkdown` (`web/src/markdown.js`), and the color tokens in `web/src/styles/tokens.css`.
+`choice/view.js` shows the usual shape: draw everything once, then one `update()` that brings classes and labels in line with the answer. Redrawing less keeps focus where the user left it.
+
+Use what's already there so a new block looks and behaves like the others:
+
+| From | Use |
+|---|---|
+| `web/src/dom.js` | `el`, `button` |
+| `web/src/answer-ui.js` | `blockSection`: the outer element. `pickOption` and `syncOption`: record a click on an option, and show how it stands. `textField`: a labelled one-line field. `reviewHint`: "Changed in this revision". `notAShortcut`: whether to ignore a key press. |
+| `core/answers.mjs` | `setAnswer`, for answers that aren't a pick from options. Also set `answer.needs_review = false`; `pickOption` does both. |
+| `web/src/markdown.js` | `renderInline`, `renderMarkdown` |
+| `web/src/styles/tokens.css` | Color tokens |
+
+There is no unmount. A listener on `document` or `window` has to remove itself once `section.isConnected` is false.
+
+When a view outgrows one file, split it into files beside `view.js` and keep `view.js` as the place that puts them together. `triage/` and `gallery/` do this; each lists its files at the top of `view.js`. Pass what the parts share as one object rather than through module variables, because a page can hold several blocks of the same type.

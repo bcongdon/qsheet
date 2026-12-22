@@ -1,125 +1,98 @@
+// A question answered by the author's own HTML. It runs in a sandboxed frame with no access to this page; the two
+// talk only through messages. bridge.js is the frame's side of that conversation, this file is the page's.
 import { accentTokens } from '../../web/src/accent.js';
 import { el } from '../../web/src/dom.js';
 import { setAnswer } from '../../core/answers.mjs';
-import { reviewHint } from '../../web/src/answer-ui.js';
-// Runs inside the opaque sandbox origin; kept self-contained for srcdoc.
-function bridge(initial, channel, readonly) {
-  const valid = (value) => {
-    if (value === null || ['string', 'boolean'].includes(typeof value)) return;
-    if (typeof value === 'number' && Number.isFinite(value)) return;
-    if (
-      typeof value !== 'object' ||
-      ![Object.prototype, Array.prototype, null].includes(Object.getPrototypeOf(value))
-    )
-      throw new TypeError('qsheet values must be JSON-serializable');
-    for (const v of Object.values(value)) valid(v);
-  };
-  const send = (kind, data) => parent.postMessage({ qsheet: channel, kind, ...data }, '*');
-  window.qsheet = window.galley = Object.freeze({
-    // galley: this project's earlier name, still used by older widgets
-    initialValue: initial,
-    setValue(value, meta) {
-      if (readonly) return;
-      // JSON.stringify detects cycles. The walk rejects values JSON would silently discard.
-      const json = JSON.stringify({ value, ...(meta === undefined ? {} : { meta }) });
-      valid(value);
-      if (meta !== undefined) valid(meta);
-      if (new TextEncoder().encode(json).length > 65536) throw new RangeError('qsheet payload exceeds 64 KB');
-      send('value', JSON.parse(json));
-    },
-    resize(height) {
-      send('resize', { height: height || fitted() });
-    },
-  });
-  // The frame has to hold the body, the body's margins and the frame's own 1px borders. A body sized to the
-  // viewport (100vh) grows with the frame, so once that is seen its margins are left out and it settles.
-  let last,
-    tracksViewport = false;
-  function fitted() {
-    const body = document.body;
-    if (!body) return 160;
-    const style = getComputedStyle(body),
-      now = { body: body.scrollHeight, width: innerWidth, height: innerHeight };
-    if (
-      last &&
-      now.width === last.width &&
-      now.height !== last.height &&
-      Math.abs(now.body - last.body - (now.height - last.height)) < 1
-    )
-      tracksViewport = true;
-    last = now;
-    return now.body + 2 + (tracksViewport ? 0 : parseFloat(style.marginTop) + parseFloat(style.marginBottom));
-  }
-  addEventListener('keydown', (event) => {
-    if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
-      event.preventDefault();
-      send('submit', { shift: event.shiftKey, meta: event.metaKey, ctrl: event.ctrlKey });
-    }
-  });
-  addEventListener('DOMContentLoaded', () => {
-    if (readonly)
-      document.querySelectorAll('input,textarea,select,button,[contenteditable]').forEach((n) => {
-        if ('disabled' in n) n.disabled = true;
-        else n.contentEditable = 'false';
-      });
-    new ResizeObserver(() => window.qsheet.resize()).observe(document.body);
-    window.qsheet.resize();
-  });
-}
+import { blockSection, reviewHint } from '../../web/src/answer-ui.js';
+import { bridge } from './bridge.js';
+
+const MAX_PAYLOAD_BYTES = 65536;
+const MIN_HEIGHT = 80;
+const MAX_HEIGHT = 4000;
+
 export function mount(block, answer, ctx) {
-  const section = el('section', 'section html-block');
-  section.dataset.blockId = block.id;
+  const section = blockSection(block, 'html-block');
   if (block.label) section.append(el('h2', 'section-title', block.label));
+
+  // The frame's origin is opaque, so messages can't be checked by origin. They carry this secret instead.
+  const channel = crypto.randomUUID();
   const frame = el('iframe', 'html-widget-frame');
   frame.title = block.label || block.id;
   frame.setAttribute('sandbox', 'allow-scripts');
   frame.style.width = '100%';
-  frame.style.height = (block.height || 180) + 'px';
-  const channel = crypto.randomUUID(),
-    nonce = ctx.boot?.cspNonce,
-    initial = JSON.stringify(answer.value ?? block.default ?? null).replace(/</g, '\\u003c');
-  const nonceAttr = nonce ? ` nonce="${nonce}"` : '';
-  const source = (block.body || '').replace(/<script\b/gi, nonce ? `<script nonce="${nonce}"` : '<script');
-  const accent = accentTokens(ctx.boot?.accent)?.light.accent || '#0f766e';
-  frame.srcdoc =
-    `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>body{margin:16px;font:14px/1.5 -apple-system,BlinkMacSystemFont,Segoe UI,sans-serif;color:#17202a}input{accent-color:${accent}}button,input,textarea,select{font:inherit}:focus-visible{outline:2px solid ${accent};outline-offset:1px}</style><script${nonceAttr}>(${bridge.toString()})(${initial},${JSON.stringify(channel)},${!!ctx.readonly})<` +
-    `/script>${source}`;
-  const onMessage = (event) => {
-    if (!frame.isConnected) {
-      window.removeEventListener('message', onMessage);
-      return;
-    }
-    if (event.source !== frame.contentWindow || event.data?.qsheet !== channel) return;
-    if (event.data.kind === 'submit' && !ctx.readonly) {
-      window.dispatchEvent(
-        new KeyboardEvent('keydown', {
-          key: 'Enter',
-          metaKey: !!event.data.meta,
-          ctrlKey: !!event.data.ctrl,
-          shiftKey: !!event.data.shift,
-          bubbles: true,
-          cancelable: true,
-        }),
-      );
-      return;
-    }
-    if (event.data.kind === 'resize' && Number.isFinite(event.data.height))
-      frame.style.height = Math.max(80, Math.min(4000, event.data.height)) + 'px';
-    else if (event.data.kind === 'value' && !ctx.readonly) {
-      const data = event.data;
-      try {
-        if (new TextEncoder().encode(JSON.stringify({ value: data.value, meta: data.meta })).length > 65536)
-          throw new Error('qsheet payload exceeds 64 KB');
-        setAnswer(answer, data.value, block.default);
-        if (data.meta !== undefined) answer.meta = data.meta;
-        ctx.changed();
-      } catch (error) {
-        console.error(error);
-      }
-    }
-  };
-  window.addEventListener('message', onMessage);
+  const startHeight = block.height || 180;
+  frame.style.height = startHeight + 'px';
+  frame.srcdoc = frameSource(block, answer, ctx, { channel, startHeight });
   section.append(frame);
+
+  let wasInPage = false;
+  window.addEventListener('message', onMessage);
   reviewHint(section, answer);
   return section;
+
+  function onMessage(event) {
+    // Views have no unmount, so the listener removes itself once the page has replaced this block. Messages from
+    // other widgets can arrive before this block is first added, which isn't a reason to stop listening.
+    if (!frame.isConnected) {
+      if (wasInPage) window.removeEventListener('message', onMessage);
+      return;
+    }
+    wasInPage = true;
+    const message = event.data;
+    if (event.source !== frame.contentWindow || message?.qsheet !== channel) return;
+    if (message.kind === 'resize' && Number.isFinite(message.height)) {
+      frame.style.height = Math.max(MIN_HEIGHT, Math.min(MAX_HEIGHT, message.height)) + 'px';
+      return;
+    }
+    if (ctx.readonly) return;
+    if (message.kind === 'submit') forwardSubmit(message);
+    if (message.kind === 'value') recordValue(message);
+  }
+
+  function recordValue({ value, meta }) {
+    try {
+      // The bridge checks this too, but the widget can post messages without it.
+      if (new TextEncoder().encode(JSON.stringify({ value, meta })).length > MAX_PAYLOAD_BYTES)
+        throw new Error('qsheet payload exceeds 64 KB');
+      setAnswer(answer, value, block.default);
+      if (meta !== undefined) answer.meta = meta;
+      ctx.changed();
+    } catch (error) {
+      console.error(error);
+    }
+  }
+}
+
+/** Repeats the frame's ⌘↵ on the page, where the submit shortcut is handled. */
+function forwardSubmit({ meta, ctrl, shift }) {
+  window.dispatchEvent(
+    new KeyboardEvent('keydown', {
+      key: 'Enter',
+      metaKey: !!meta,
+      ctrlKey: !!ctrl,
+      shiftKey: !!shift,
+      bubbles: true,
+      cancelable: true,
+    }),
+  );
+}
+
+/** The frame's whole document: base styles, the bridge, then the author's HTML. */
+function frameSource(block, answer, ctx, { channel, startHeight }) {
+  const nonce = ctx.boot?.cspNonce;
+  const nonceAttribute = nonce ? ` nonce="${nonce}"` : '';
+  const accent = accentTokens(ctx.boot?.accent)?.light.accent || '#0f766e';
+  const styles =
+    'body{margin:16px;font:14px/1.5 -apple-system,BlinkMacSystemFont,Segoe UI,sans-serif;color:#17202a}' +
+    `input{accent-color:${accent}}button,input,textarea,select{font:inherit}` +
+    `:focus-visible{outline:2px solid ${accent};outline-offset:1px}`;
+  // An answer may contain "</script>", which would end the script early.
+  const initial = JSON.stringify(answer.value ?? block.default ?? null).replace(/</g, '\\u003c');
+  const settings = [initial, JSON.stringify(channel), !!ctx.readonly, startHeight].join(',');
+  const script = `(${bridge.toString()})(${settings})`;
+  const body = (block.body || '').replace(/<script\b/gi, `<script${nonceAttribute}`);
+  return (
+    '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">' +
+    `<style>${styles}</style><script${nonceAttribute}>${script}</script>${body}`
+  );
 }
