@@ -17,9 +17,9 @@ export default [
     files: ['bin/**', 'cli/**', 'scripts/**', 'test/**', 'blocks/*/*.test.mjs', 'web/*.mjs'],
     languageOptions: { globals: globals.node },
   },
-  // Browser tests and the snapshot tool pass functions into the page.
+  // Browser tests and the screenshot tools pass functions into the page.
   {
-    files: ['test/**', 'blocks/*/*.test.mjs', 'scripts/ui-snapshot.mjs'],
+    files: ['test/**', 'blocks/*/*.test.mjs', 'scripts/ui-snapshot.mjs', 'scripts/screenshots.mjs'],
     languageOptions: { globals: { ...globals.browser, ...globals.node } },
   },
   {

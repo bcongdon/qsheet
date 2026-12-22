@@ -14,7 +14,7 @@ YAML between two `---` lines, starting on line 1. Every field is optional, and u
 | `session` | | Any text that groups related pages. `Next canvas` prefers the same session. |
 | `harness` | | Which agent wrote the page. Shown in the lists, and the Inbox can filter by it. |
 | `summary` | the first question's `prompt` or `title` | One line under the title in the Inbox. |
-| `tags` | `[]` | A list of strings. The Inbox text filter matches them. |
+| `tags` | `[]` | A list of strings, or one string with commas. The Inbox text filter matches them. |
 | `mode` | `interactive` | `report` is for documents that only need comments: the button reads `Done` or `Send N annotations` instead of `Submit`. |
 | `allow_general_note` | `true` | `false` removes the "General note" box at the end. |
 | `id` | | Your own name for the page, returned as `slug`. The page still gets a generated ID. |
@@ -27,16 +27,13 @@ GitHub-flavored Markdown, plus:
 
 - **Callouts:** `> [!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]`, `[!CAUTION]`.
 - **Diagrams:** `mermaid`, and `dot` or `graphviz`, as fenced code.
-- **Math:** `$inline$` and `$$display$$`, drawn by KaTeX. Two dollar signs on one line are read as math, and `\$` doesn't prevent it, so put amounts of money in backticks or write "5 USD".
+- **Math:** `$inline$` and `$$display$$`, drawn by KaTeX. An inline formula can't start or end with a space or have a digit right after it, so "$5 and $10" stays text. `\$` is always a plain dollar sign.
 - **Footnotes:** `[^id]`, with a one-line definition anywhere in the file.
 - **Code:** highlighted for `js`, `css`, `html` and close relatives. Other languages are shown plain.
 - **Images:** local files, relative to the Markdown file, or `data:` URIs. Local images are copied into the store when you publish, and a missing one is an error. Images on other sites are blocked by the page's security policy.
 - **HTML and SVG:** used as written, unless [safe HTML](reference.md#security) is on.
 
-Two things to know about how a page is split up:
-
-- Prose is cut at blank lines and each piece is rendered alone. A table, HTML element or nested list with a blank line inside it breaks, and a `[ref]: url` link definition only works in its own piece.
-- An opening fence must be the backticks and one word, with no space between or after: `` ```js ``, not `` ``` js title ``. Anything else isn't seen as a fence.
+Prose is cut at blank lines and each piece is rendered alone. A table, HTML element or nested list with a blank line inside it breaks, and a `[ref]: url` link definition only works in its own piece. Fenced code stays whole; the first word after the fence is its language, and anything after that is ignored.
 
 Every piece can be annotated, and gets an ID from its headings, kind and position, such as `rollout-plan/p1` or `rollout-plan/mermaid-1`. Put `<!-- anchor: freeze -->` before a piece to choose its ID yourself.
 
@@ -146,6 +143,7 @@ Text the user can edit, with Preview and Diff tabs.
 | `format` | `plain`, `markdown` | `plain` | `markdown` adds formatting buttons. |
 | `rows` | number | `6` | Height of the editor in lines. |
 | `placeholder` | string | | |
+| `rationale` | string | | A line under the label. |
 | `copy_button` | boolean | `true` | |
 
 ````markdown
@@ -173,7 +171,8 @@ Compare images and pick one. Without `rows` it is a grid with one image per vari
 | `default_axis` | `variants_as_columns`, `screens_as_columns` | `variants_as_columns` | Matrix only. |
 | `density` | `compact`, `medium`, `large` | `medium` | Matrix only. Thumbnail size. |
 | `blind` | boolean | `false` | Shuffles the variants and names them Option A, B, C. |
-| `allow_unblind` | boolean | `false` | Offers the blind switch on a gallery that starts unblind. A blind one always has it. |
+| `allow_unblind` | boolean | `false` | Lets the user switch blind labels on and off. Without it a blind gallery stays blind. |
+| `rationale` | string | | A line under the prompt. |
 | `allow_variant_notes`, `allow_overall_note` | boolean | `true` | |
 | `allow_cell_notes` | boolean | `true` with `rows`, else `false` | Notes on single images. |
 
@@ -284,7 +283,7 @@ Each has its `type`. All but triage hold the fields above directly.
 | `choice` | option value, or a list | `other_text`: what was typed under Other. |
 | `triage` | | `rows`: `{ <row id>: { action, note } }`, each with the fields above. |
 | `draft` | the whole text | `edited`: whether it differs from the suggestion. |
-| `gallery` | variant ID, or a list | `layout` (`grid` or `matrix`), `variant_notes` by variant ID, `cell_notes` by `variant:row`, `overall_note`, and `blind_order`: the real IDs behind Option A, B, C. |
+| `gallery` | variant ID, or a list | `layout` (`grid` or `matrix`), `variant_notes` by variant ID, `cell_notes` by `variant:row` (`variant:image` without `rows`), `overall_note`, and `blind_order`: the real IDs behind Option A, B, C. |
 | `html` | what the widget set | `meta`, if the widget sent it. |
 
 An annotation has `id`, `block_id`, `heading_path` and `comment`, and may have `quote` (the selected text) and `tag` (`change`, `question`, `nit` or `approve`). After a revision it can also have `needs_review` and `edited_in_revision`.
@@ -335,6 +334,6 @@ Each question is compared with the last revision by a signature of its content. 
 | New block or row | Starts fresh | |
 | Removed block or row | Gone from the new revision, still in the old one | |
 
-Notes on rows, variants and images stay while the thing they are about exists, and so does text typed under Other. An annotation follows its quoted text if that moved, and is flagged if the passage changed. The general note stays.
+Notes on rows, variants and images stay while the thing they are about exists, and so does text typed under Other or in a gallery's overall note. An annotation follows its quoted text if that moved, and is flagged if the passage changed. The general note stays.
 
 A page that is open during an update doesn't switch by itself. The footer says a new revision is available, and edits made after that can't be saved; the user reloads to continue with what was saved before.

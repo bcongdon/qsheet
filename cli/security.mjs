@@ -67,7 +67,7 @@ export function securityGate(req, res, { port, publicUrl, token, safeHtml = fals
   const nonce = randomBytes(18).toString('base64');
   res.qsheetNonce = nonce;
   securityHeaders(res, { safeHtml, nonce });
-  const publicURL = publicUrl && publicUrl !== 'auto' ? new URL(publicUrl) : undefined;
+  const publicURL = publicUrl ? new URL(publicUrl) : undefined;
   const hosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`, `[::1]:${port}`]);
   const origins = new Set([...hosts].map((host) => `http://${host}`));
   if (publicURL) {

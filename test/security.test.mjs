@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
+import { settings } from '../cli/config.mjs';
 import { startDaemon } from '../cli/daemon.mjs';
 import { Store, initialBlocks } from '../cli/store.mjs';
 
@@ -73,17 +74,18 @@ test('mutation requires CSRF header, JSON, accepted Origin and Fetch-Site', asyn
   assert.equal(ok.status, 200);
 });
 
-test('raw and encoded traversal, null bytes and escaping symlinks return 403', async (t) => {
+test('raw and encoded traversal and null bytes return 403, and files behind symlinks are not found', async (t) => {
   const { port, canvas, directory } = await fixture(t);
   const id = canvas.meta.id;
   const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'qsheet-outside-'));
   fs.writeFileSync(path.join(outside, 'secret.txt'), 'private');
   fs.symlinkSync(outside, path.join(directory, 'escape'));
   t.after(() => fs.rmSync(outside, { recursive: true, force: true }));
-  for (const suffix of ['../../etc/passwd', '%2e%2e/%2e%2e/etc/passwd', 'a%00.png', 'escape/secret.txt']) {
+  for (const suffix of ['../../etc/passwd', '%2e%2e/%2e%2e/etc/passwd', 'a%00.png']) {
     const result = await request(port, `/c/${id}/files/${suffix}`);
     assert.equal(result.status, 403, `${suffix}: ${result.text}`);
   }
+  assert.equal((await request(port, `/c/${id}/files/escape/secret.txt`)).status, 404);
 });
 
 test('asking for a folder is a 404 and leaves the daemon running', async (t) => {
@@ -92,6 +94,94 @@ test('asking for a folder is a 404 and leaves the daemon running', async (t) => 
   for (const pathname of ['/assets/', `/c/${canvas.meta.id}/files/`, `/c/${canvas.meta.id}/files/folder`])
     assert.equal((await request(port, pathname)).status, 404, pathname);
   assert.equal((await request(port, '/api/health')).status, 200);
+});
+
+test('the source folder serves only images a revision shows without having copied them', async (t) => {
+  const { port, store, directory } = await fixture(t);
+  for (const name of ['shown.svg', 'my shot.svg', 'other.svg', 'later.svg'])
+    fs.writeFileSync(path.join(directory, name), '<svg/>');
+  fs.writeFileSync(path.join(directory, '.env'), 'SECRET=1');
+  const page = '![a](./shown.svg)\n\n![b](<my shot.svg>)';
+  const inPlace = { assetRoot: directory, copyAssets: false };
+  const { id } = store.create(page, inPlace).meta;
+  const status = async (name, canvasId = id) => (await request(port, `/c/${canvasId}/files/${name}`)).status;
+  const [first] = store.get(id).document.prose[0].markdown.match(/\/c\/[^>]+/);
+  assert.equal((await request(port, first)).status, 200);
+  assert.equal(await status('shown.svg'), 200);
+  assert.equal(await status('my%20shot.svg'), 200);
+  for (const name of ['other.svg', '.env', 'missing.svg', '%5Fno.svg']) assert.equal(await status(name), 404);
+
+  store.update(id, '![c](later.svg)', inPlace);
+  assert.equal(await status('later.svg'), 200);
+  assert.equal(await status('shown.svg'), 200, 'the first revision still shows it');
+
+  const copied = store.create(page, { assetRoot: directory }).meta.id;
+  assert.equal(await status('shown.svg', copied), 404);
+
+  // Even a file the page shows can't lead out of the folder.
+  fs.rmSync(path.join(directory, 'later.svg'));
+  fs.symlinkSync('/etc/hosts', path.join(directory, 'later.svg'));
+  assert.equal(await status('later.svg'), 403);
+});
+
+test('an archived canvas takes no answers until it is revised', async (t) => {
+  const { port, canvas, store } = await fixture(t);
+  const { id } = canvas.meta;
+  const answers = { rev: 1, blocks: initialBlocks(canvas.document) };
+  const send = (method, action, body) =>
+    request(port, `/api/canvases/${id}/${action}`, { method, headers: csrf, body });
+  store.archive(id);
+  for (const result of [await send('PUT', 'draft', answers), await send('POST', 'submit', answers)]) {
+    assert.equal(result.status, 409);
+    assert.match(result.json().error, /archived/);
+  }
+  assert.equal(store.get(id).meta.status, 'archived');
+  assert.equal(store.get(id).draft, null);
+  store.update(id, source);
+  assert.equal((await send('PUT', 'draft', { ...answers, rev: 2 })).status, 200);
+});
+
+test('a public URL set while the server runs works at once, unless one was given at start', async (t) => {
+  const setPublicURL = (store, publicUrl) =>
+    fs.writeFileSync(path.join(store.root, 'config.json'), JSON.stringify({ publicUrl }));
+  const headers = { Host: 'review.example' };
+  const { port, store, canvas } = await fixture(t);
+  assert.equal((await request(port, '/api/health', { headers })).status, 403);
+  setPublicURL(store, 'https://review.example/base');
+  const page = await request(port, `/base/c/${canvas.meta.id}`, { headers });
+  assert.equal(page.status, 200);
+  assert.match(page.text, /src="\/base\/assets\/core.js"/);
+  const write = { ...csrf, ...headers, Origin: 'https://review.example' };
+  const body = { rev: 1, blocks: {} };
+  const draft = `/base/api/canvases/${canvas.meta.id}/draft`;
+  assert.equal((await request(port, draft, { method: 'PUT', headers: write, body })).status, 200);
+  // A setting that can't be read or used only takes the public address away.
+  for (const broken of ['not a url', 'ftp://review.example']) {
+    setPublicURL(store, broken);
+    assert.equal((await request(port, '/api/health', { headers })).status, 403, broken);
+  }
+  fs.writeFileSync(path.join(store.root, 'config.json'), '{');
+  assert.equal((await request(port, '/api/health')).status, 200);
+
+  const fixed = await fixture(t, { publicUrl: 'https://given.example' });
+  setPublicURL(fixed.store, 'https://review.example');
+  assert.equal((await request(fixed.port, '/api/health', { headers })).status, 403);
+  assert.equal(
+    (await request(fixed.port, '/api/health', { headers: { Host: 'given.example' } })).status,
+    200,
+  );
+});
+
+test('a public URL is fixed at start only when a flag or the environment gives it', () => {
+  const store = fs.mkdtempSync(path.join(os.tmpdir(), 'qsheet-security-'));
+  fs.writeFileSync(path.join(store, 'config.json'), JSON.stringify({ publicUrl: 'https://saved.example' }));
+  const saved = settings({ store });
+  assert.deepEqual([saved.publicUrl, saved.fixedPublicUrl], ['https://saved.example', undefined]);
+  const given = settings({ store, 'public-url': 'https://given.example/' });
+  assert.deepEqual(
+    [given.publicUrl, given.fixedPublicUrl],
+    ['https://given.example', 'https://given.example'],
+  );
 });
 
 test('token exchange strips token and sets HttpOnly SameSite cookie; APIs require auth', async (t) => {

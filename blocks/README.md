@@ -17,7 +17,7 @@ blocks/
 1. Copy the folder closest to what you want. `choice/` is the smallest.
 2. Change `type` in `schema.mjs`. That is the name authors write: `` ```qsheet:<type> ``.
 3. Add it to `schemas.mjs` and `views.js`. The second lists its view and its `style.css`.
-4. Test it in the same folder: `choice/choice.test.mjs` shows how, with a page written in the test. `test/m1-block-schemas.test.mjs` already checks every type against the contract below.
+4. Test it in the same folder: `choice/choice.test.mjs` shows how, with a page written in the test. `test/block-schemas.test.mjs` already checks every type against the contract below.
 5. Tell authors about it: a section in `docs/pages.md`, a short one in `skills/qsheet/SKILL.md` so agents use it, and an example in `examples/every-state.md`.
 6. `npm run check`, then commit `dist/` with the rest.
 

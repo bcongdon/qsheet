@@ -34,6 +34,16 @@
   font-size: 14px;
   line-height: 1.35;
 }
+.gallery-rationale {
+  max-width: var(--measure);
+  margin-top: -6px;
+}
+.matrix-sheet .gallery-rationale {
+  max-width: none;
+  margin: 0;
+  padding: 0 16px 8px;
+  background: var(--sheet);
+}
 .matrix-sub {
   color: var(--ink-secondary);
   font-size: 12px;

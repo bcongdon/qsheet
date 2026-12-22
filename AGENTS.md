@@ -26,9 +26,10 @@ npm run check         # lint, build and every test. Run it before you say someth
 ```
 
 - Browser tests use local Chrome on macOS; set `CHROME_PATH` elsewhere. They need loopback and file watching, so a sandbox may have to allow those. Don't skip tests to hide sandbox errors.
-- `test/m2-state-space.test.mjs` runs generated sequences of actions and checks rules that must always hold. It prints a `PBT_REPLAY=…` command when it fails. Add to its invariants when you add a rule like "nothing moves".
+- `test/state-space.test.mjs` runs generated sequences of actions and checks rules that must always hold. It prints a `PBT_REPLAY=…` command when it fails. Add to its invariants when you add a rule like "nothing moves".
 - Changing structure but not looks? `node scripts/ui-snapshot.mjs capture before.json`, make the change, build, capture again, and `compare`. It checks every element in about 390 page states and takes around four minutes.
 - Commit `dist/` and `THIRD_PARTY_LICENSES.txt` with any change to browser code, because a fresh clone runs without building.
+- When looks change, retake the README's pictures with `node scripts/screenshots.mjs`.
 - When behavior changes, update `docs/`, and `SKILL.md` if agents need to know. Tests parse every example page in them.
 
 ## Rules

@@ -11,6 +11,7 @@
 //   blind-order.js  the shuffle for blind galleries
 import { setAnswer, toggleMulti } from '../../core/answers.mjs';
 import { blockSection, reviewHint, textField } from '../../web/src/answer-ui.js';
+import { el } from '../../web/src/dom.js';
 import { blindOrder } from './blind-order.js';
 import { createCellNotes } from './cell-notes.js';
 import { createGrid } from './grid.js';
@@ -49,7 +50,7 @@ export function mount(block, answer, ctx) {
     state,
     section,
     notesAllowed: block.allow_cell_notes ?? state.isMatrix,
-    canToggleBlind: !!(block.blind || block.allow_unblind),
+    canToggleBlind: !!block.allow_unblind,
 
     /** Picks a variant; by default, the current one. */
     pick(variantIndex = state.variantIndex) {
@@ -100,6 +101,7 @@ export function mount(block, answer, ctx) {
   gallery.toolbar = createToolbar(gallery);
 
   section.append(gallery.toolbar.node);
+  if (block.rationale) section.append(el('p', 'section-note gallery-rationale', block.rationale));
   if (state.isMatrix) section.append(drawKeyHints(gallery));
   section.append(gallery.grid.node);
   if (block.allow_overall_note !== false) section.append(drawOverallNote(answer, ctx));

@@ -33,7 +33,7 @@ mkdir -p ~/.agents/skills && ln -s ~/.local/share/qsheet/skills/qsheet ~/.agents
 3. **Open it:** `qsheet create plan.qsheet.md --json`. This checks the file, starts the local server if needed, and prints `id`, `url` and `localUrl`. If a block is wrong it names the line and the fix; correct it and run it again.
 4. **Give the user the `url`** in one short line, saying what you need from them. Don't repeat the questions in chat.
 5. **Wait for the submission.** Always do this rather than moving on or guessing, but without blocking the conversation:
-   - Claude Code: run `qsheet watch <id> --once --quiet-start --since-rev <rev>` in the background. It prints one line and exits when they submit.
+   - Claude Code: run `qsheet watch <id> --once --since-rev <rev>` in the background. It prints one line and exits when they submit.
    - Codex, or anywhere without background commands: end your turn and ask the user to tell you when they've submitted.
 6. **Read it:** `qsheet read <id> --format markdown`. Use `--format json` for the full record.
 7. **Act on the answers,** then say briefly what you did.
@@ -146,7 +146,7 @@ variants:
 ```
 ````
 
-Image paths are relative to the Markdown file, and the images are copied in. For many screens per variant, add `rows: [{ id: home, label: Home }]` and give each variant `images: { home: ./shots/a-home.png }` instead of `src`. `blind: true` hides the variant names.
+Image paths are relative to the Markdown file, and the images are copied in. For many screens per variant, add `rows: [{ id: home, label: Home }]` and give each variant `images: { home: ./shots/a-home.png }` instead of `src`. `blind: true` hides the variant names; add `allow_unblind: true` to let the user reveal them.
 
 ### html: when nothing else fits
 

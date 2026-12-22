@@ -62,6 +62,7 @@ function readonlyBanner(boot, rev) {
   if (boot.readonly) return banner(`Revision v${rev} · Read-only`);
   if (boot.meta.status === 'cancelled')
     return banner('Dismissed · Your answers were kept. Use Undo dismiss to keep working.');
+  if (boot.meta.status === 'archived') return banner('Archived · Read-only');
   const submitted = banner('Submitted · Read-only');
   submitted.prepend(art('submitted', boot.basePath));
   return submitted;

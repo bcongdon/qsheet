@@ -47,7 +47,9 @@ export function mount(block, answer, ctx) {
   box.append(toolbar, content);
 
   const section = blockSection(block, 'draft-block');
-  section.append(el('h2', 'section-title', block.label), box);
+  section.append(el('h2', 'section-title', block.label));
+  if (block.rationale) section.append(el('p', 'section-note', block.rationale));
+  section.append(box);
   const syncReview = reviewHint(section, answer);
   section.addEventListener('keydown', onKeydown);
   syncEdited();

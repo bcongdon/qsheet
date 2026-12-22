@@ -2,7 +2,7 @@
 // Each case is a generated sequence of user actions (pick an option, type a note, switch a filter, reset,
 // reload) run in real Chrome against a fresh revised canvas. After every step the page is checked against
 // invariants that must hold in any state. Failures shrink to the shortest action sequence and print a
-// replay token: PBT_REPLAY=tpbt2_… node --test test/m2-state-space.test.mjs
+// replay token: PBT_REPLAY=tpbt2_… node --test test/state-space.test.mjs
 // More cases: PBT_PROFILE=browser-nightly (400) or PBT_MAX_RUNS=N.
 import { after } from 'node:test';
 import fs from 'node:fs';

@@ -9,8 +9,8 @@ export { DSLError, signature };
 
 // `galley:` was this project's earlier name; documents written with it still open.
 const BLOCK_FENCE = /^(?:qsheet|galley):/;
-const ANY_FENCE = /^ {0,3}(`{3,}|~{3,})/;
-const OPENING_FENCE = /^ {0,3}(`{3,}|~{3,})([^\s]*)\s*$/;
+// As in CommonMark: anything may follow the fence, except that backticks after backticks make it inline code.
+const OPENING_FENCE = /^ {0,3}(?:(`{3,})([^`]*)|(~{3,})(.*))$/;
 const HEADING = /^#{1,6} /;
 
 function parseYAML(text, firstLine) {
@@ -105,6 +105,15 @@ function createProseReader() {
   };
 }
 
+/** A line that opens a fence, as its marker and language (the first word after it), or null. */
+function openingFence(line) {
+  const match = line.match(OPENING_FENCE);
+  if (!match) return null;
+  const [, backticks, afterBackticks, tildes, afterTildes] = match;
+  const [language] = (afterBackticks ?? afterTildes).trim().split(/\s/);
+  return { marker: backticks ?? tildes, language };
+}
+
 function proseKind(line) {
   if (HEADING.test(line)) return 'heading';
   if (/^>\s*\[!/.test(line)) return 'callout';
@@ -116,8 +125,8 @@ function proseKind(line) {
 function endOfProse(lines, start) {
   let end = start + 1;
   if (HEADING.test(lines[start])) return end;
-  while (end < lines.length && lines[end].trim() && !ANY_FENCE.test(lines[end]) && !HEADING.test(lines[end]))
-    end++;
+  const isProse = (line) => line.trim() && !openingFence(line) && !HEADING.test(line);
+  while (end < lines.length && isProse(lines[end])) end++;
   return end;
 }
 
@@ -154,7 +163,7 @@ export function parseDocument(markdown) {
   }
 
   /** Read the fenced section starting at `start` and return the index after it. */
-  function addFence(start, marker, language) {
+  function addFence(start, { marker, language }) {
     const end = endOfFence(lines, start, marker);
     if (BLOCK_FENCE.test(language)) {
       if (end === lines.length)
@@ -178,9 +187,9 @@ export function parseDocument(markdown) {
       index++;
       continue;
     }
-    const fence = lines[index].match(OPENING_FENCE);
+    const fence = openingFence(lines[index]);
     if (fence) {
-      index = addFence(index, fence[1], fence[2]);
+      index = addFence(index, fence);
       continue;
     }
     const end = endOfProse(lines, index);

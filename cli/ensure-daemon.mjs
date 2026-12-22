@@ -123,7 +123,7 @@ function tryLock(lock) {
   return handle;
 }
 
-function spawnDaemon(directory, logFile, { port, publicUrl, token, safeHtml }) {
+function spawnDaemon(directory, logFile, { port, fixedPublicUrl, token, safeHtml }) {
   const log = fs.openSync(logFile, 'a');
   try {
     const child = spawn(process.execPath, [DAEMON_SCRIPT], {
@@ -133,7 +133,7 @@ function spawnDaemon(directory, logFile, { port, publicUrl, token, safeHtml }) {
         ...process.env,
         QSHEET_DIR: directory,
         QSHEET_PORT: String(port),
-        QSHEET_PUBLIC_URL: publicUrl || '',
+        QSHEET_PUBLIC_URL: fixedPublicUrl || '',
         QSHEET_TOKEN: token || '',
         QSHEET_SAFE_HTML: safeHtml ? '1' : '0',
       },
@@ -157,7 +157,7 @@ async function startAndWait(directory, address, options) {
 }
 
 /** Returns the daemon's health. Another CLI can safely race this: an O_EXCL lock lets only one of them spawn. */
-export async function ensureDaemon({ store, port = 4242, publicUrl, token, safeHtml = false }) {
+export async function ensureDaemon({ store, port = 4242, fixedPublicUrl, token, safeHtml = false }) {
   const directory = path.resolve(store);
   const address = { port, token };
   const running = await findCompatible(directory, address);
@@ -179,7 +179,7 @@ export async function ensureDaemon({ store, port = 4242, publicUrl, token, safeH
   try {
     // Whoever held the lock before may have started one.
     const started = await findCompatible(directory, address);
-    return started || (await startAndWait(directory, address, { port, publicUrl, token, safeHtml }));
+    return started || (await startAndWait(directory, address, { port, fixedPublicUrl, token, safeHtml }));
   } finally {
     fs.closeSync(handle);
     fs.rmSync(lock, { force: true });

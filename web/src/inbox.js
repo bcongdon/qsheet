@@ -130,7 +130,8 @@ function searchInput() {
 }
 
 function searchText(canvas) {
-  return `${canvas.title} ${canvas.session || ''} ${(canvas.tags || []).join(' ')}`.toLowerCase();
+  const tags = [canvas.tags ?? []].flat(); // older versions could save them as text
+  return `${canvas.title} ${canvas.session || ''} ${tags.join(' ')}`.toLowerCase();
 }
 
 function canvasEntry(canvas, { href, showStatus }) {

@@ -114,10 +114,15 @@ function resetAnswers() {
 }
 
 async function onServerEvent({ event, id, rev }) {
-  // M4 supplies the explicit merge banner before any new revision is loaded.
+  // The page keeps showing this revision; loading the new one is up to the user.
   // The page may have opened on this revision just before its event arrived.
   if (event === 'canvas.updated' && id === boot.meta?.id && rev > boot.meta.currentRev)
     saving.setStatus(`Revision v${rev} available`);
+  if (event === 'canvas.archived' && id === boot.meta?.id) {
+    boot.meta.status = 'archived';
+    state.readonly = true;
+    await showCanvas();
+  }
   if (!event.startsWith('canvas.')) return;
   try {
     await refreshCanvases();

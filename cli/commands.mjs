@@ -34,7 +34,7 @@ const HELP = `qsheet ${VERSION}: a decision canvas for agents
 Usage: qsheet <${listedCommands.join('|')}> [arguments]
 
 Create: qsheet create review.md --json
-Watch: qsheet watch <id> --once --quiet-start --since-rev 1
+Watch: qsheet watch <id> --once --since-rev 1
 Accent: qsheet config set accent "#2563eb"   (qsheet config unset accent restores the default)`;
 
 export async function main(argv) {
@@ -145,7 +145,7 @@ function archive({ args: [id], store }) {
   console.log(`Archived ${id}`);
 }
 
-/** Planned in SPEC.md, so it gets a better answer than "Unknown command". */
+/** Not built, as docs/reference.md says, so it gets a better answer than "Unknown command". */
 function render() {
   throw new Error('qsheet render (a standalone HTML file) is not available yet. Use qsheet create instead.');
 }
@@ -154,7 +154,7 @@ async function serve({ options, config }) {
   if (options.status) return printDaemonStatus(config);
   if (options.stop) return stopDaemon(config);
   if (options.foreground) {
-    await startDaemon(config);
+    await startDaemon({ ...config, publicUrl: config.fixedPublicUrl });
     return;
   }
   await ensureDaemon(config);

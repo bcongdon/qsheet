@@ -407,7 +407,9 @@ test(
     await block('reply').locator('textarea').fill('Better text');
     assert.equal(await isFlagged('reply'), false);
     assert.equal((await answer('reply')).needs_review, false);
-    await block('widget').locator('iframe').contentFrame().getByRole('button').click();
+    // Not a mouse click: the frame may still be settling at its height, which would move the button from under it.
+    const two = block('widget').locator('iframe').contentFrame().getByRole('button');
+    await two.evaluate((node) => node.click());
     await page.waitForFunction(() => /"value": 2/.test(document.querySelector('#jsonPreview').textContent));
     assert.equal(await isFlagged('widget'), false);
 
@@ -492,4 +494,51 @@ test('in a callout only the label takes the accent colour', { timeout: 60000 }, 
     assert.notEqual(label[0], text);
     assert.deepEqual(bold, [text, '0px']);
   }
+});
+
+test('dollar amounts stay text and math stays math', { timeout: 60000 }, async (t) => {
+  const { page, base, store, errors } = await browserFixture(t, { example: 'every-state.md', all: false });
+  const { meta } = store.create(
+    String.raw`# Money
+
+It costs $5 and $10, or $ 5 $ at most.
+
+Escaped \$x\$ and \$5, then $x^2$.
+
+![Cost \$5](data:,)
+
+| A | B |
+| --- | --- |
+| $s_i$ | \$7 |
+
+Alone: $$E = mc^2$$
+
+` +
+      '`$code$` stays.\n\n```mermaid\ngraph TD\n  a --> b\n```\n\nFrom $5 to $10.\n\n```mermaid wide\ngraph TD\n  c --> d\n```\n\nWhere $y$ is height.\n\n' +
+      '```qsheet:choice\nid: pay\nprompt: Pay $5 or $10?\noptions: [{value: a, label: \\$5 or $z$}]\n```\n',
+  );
+  await open(page, base, meta.id);
+  const texts = await page.locator('.prose-block, .choice-block').evaluateAll((nodes) =>
+    nodes.map((node) => {
+      for (const math of node.querySelectorAll('.math-inline, .math-display'))
+        math.textContent = `[${math.querySelector('annotation').textContent}]`;
+      return node.querySelector('.markdown, .choice-label')?.textContent.trim().replace(/\s+/g, ' ');
+    }),
+  );
+  const has = (text) => assert.ok(texts.includes(text), `${text} in ${JSON.stringify(texts)}`);
+  has('It costs $5 and $10, or $ 5 $ at most.');
+  has('Escaped $x$ and $5, then [x^2].');
+  has('A B [s_i] $7');
+  has('Alone: [E = mc^2]');
+  has('$code$ stays.');
+  has('$5 or [z]');
+  assert.equal(await page.locator('.choice-block .section-title').innerText(), 'Pay $5 or $10?');
+  assert.equal(await page.locator('.prose-block img').getAttribute('alt'), 'Cost $5');
+  // Text with prices doesn't join the figures beside it; text with math does.
+  assert.deepEqual(await page.locator('.ks-card-head').allInnerTexts(), [
+    'Flowchart',
+    'Flowchart',
+    'Formula',
+  ]);
+  assert.deepEqual(errors, []);
 });

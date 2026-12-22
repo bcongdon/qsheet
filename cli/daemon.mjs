@@ -4,6 +4,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readConfig, resolvePublicURL } from './config.mjs';
 import { EventFeed } from './events.mjs';
 import { atomicWrite, readJSON } from './files.mjs';
 import { sendJSON } from './http.mjs';
@@ -23,7 +24,28 @@ function stripBasePath(pathname, basePath) {
   return pathname.slice(basePath.length) || '/';
 }
 
-async function answer(daemon, req, res) {
+/**
+ * Returns a function giving the current public URL: the one `given` at start, or else what `config.json` says now, so
+ * that changing it needs no restart.
+ */
+function publicURLSource(store, given) {
+  let setting;
+  let resolved;
+  return (port) => {
+    try {
+      const latest = given ?? readConfig(store.root).publicUrl;
+      if (latest === setting) return resolved;
+      setting = latest; // resolved only when it changes, because `auto` runs the Tailscale CLI
+      resolved = undefined;
+      resolved = resolvePublicURL(latest, port);
+    } catch {} // half-edited by hand, or not a URL
+    return resolved;
+  };
+}
+
+const basePathOf = (publicUrl) => (publicUrl ? new URL(publicUrl).pathname.replace(/\/$/, '') : '');
+
+async function answer(daemon, req, res, basePath) {
   // Checked on the path as sent: parsing it as a URL would quietly resolve `..`.
   const rawPath = req.url.split('?')[0];
   try {
@@ -32,9 +54,9 @@ async function answer(daemon, req, res) {
     return sendJSON(res, { error: 'Invalid URL encoding' }, 403);
   }
   const url = new URL(req.url, 'http://qsheet.local');
-  const route = findRoute(req.method, stripBasePath(url.pathname, daemon.basePath));
+  const route = findRoute(req.method, stripBasePath(url.pathname, basePath));
   if (!route) return sendJSON(res, { error: 'Not found' }, 404);
-  await route.handle(daemon, { req, res, params: route.params, query: url.searchParams });
+  await route.handle(daemon, { req, res, params: route.params, query: url.searchParams, basePath });
 }
 
 function answerError(res, error) {
@@ -46,15 +68,20 @@ function answerError(res, error) {
   sendJSON(res, { error: error.message }, status);
 }
 
-/** Start a loopback-only server. `store` is a Store or the path of one. */
+/**
+ * Start a loopback-only server. `store` is a Store or the path of one. A `publicUrl` given here stays; without one,
+ * `config.json` decides.
+ */
 export async function startDaemon({ store, port = 4242, publicUrl, token, safeHtml = false } = {}) {
   const db = typeof store === 'string' ? new Store(store) : store;
   const stateFile = path.join(db.root, 'daemon.json');
+  const currentPublicURL = publicURLSource(db, publicUrl);
   const server = http.createServer(async (req, res) => {
     const actualPort = server.address()?.port || port;
-    if (!securityGate(req, res, { port: actualPort, publicUrl, token, safeHtml })) return;
+    const publicNow = currentPublicURL(actualPort);
+    if (!securityGate(req, res, { port: actualPort, publicUrl: publicNow, token, safeHtml })) return;
     try {
-      await answer(daemon, req, res);
+      await answer(daemon, req, res, basePathOf(publicNow));
     } catch (error) {
       answerError(res, error);
     }
@@ -63,7 +90,6 @@ export async function startDaemon({ store, port = 4242, publicUrl, token, safeHt
     store: db,
     feed: new EventFeed(path.join(db.root, 'canvases')),
     server,
-    basePath: publicUrl && publicUrl !== 'auto' ? new URL(publicUrl).pathname.replace(/\/$/, '') : '',
     safeHtml,
     startedAt: Date.now(),
     submissionsInFlight: 0,

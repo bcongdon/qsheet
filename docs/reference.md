@@ -13,7 +13,7 @@ Commands, settings, storage, the HTTP API and security. The page format and the 
 | `read <id>` | Prints the latest response. |
 | `list` | Prints every page: ID, revision, status and title. Pending ones come first. |
 | `watch <id>`, `watch --all` | Prints events, one JSON object per line. |
-| `archive <id>` | Marks a page as archived. It stays readable. |
+| `archive <id>` | Marks a page as archived. It stays readable but takes no more answers. `update` makes it pending again. |
 | `serve` | Starts the server in the background if needed. |
 | `config list`, `get <key>`, `set <key> <value>`, `unset <key>` | Reads or changes `config.json`. |
 | `doctor` | Checks Node, the server, the public URL and Tailscale Funnel. Exits with 1 only if Node is older than 22. |
@@ -24,7 +24,7 @@ Flags are `--name value` or `--name=value`. A command that fails prints one line
 |---|---|---|
 | `--store <dir>`, `--port <n>`, `--public-url <url>`, `--auth-token <token>`, `--safe-html` | all | See [Settings](#settings). |
 | `--json` | `create`, `update`, `list` | Prints JSON. For the first two: `id`, `rev`, `url`, `localUrl`, `inbox`, `store`. |
-| `--title`, `--session`, `--mode`, `--summary` | `create`, `update` | Override the frontmatter. |
+| `--title`, `--session`, `--harness`, `--mode`, `--summary`, `--tags a,b` | `create`, `update` | Override the frontmatter. |
 | `--asset-root <dir>` | `create`, `update` | Where relative image paths start. The default is the file's folder, or the current one for `-`. |
 | `--no-copy-assets` | `create`, `update` | Serves images from where they are instead of copying them. They must be inside the asset root. Pass it on every update. |
 | `--no-serve` | `create`, `update` | Doesn't start the server. |
@@ -56,7 +56,7 @@ Responses already in the store are printed first, so nothing is missed between `
 {"event":"submitted","id":"g_abcdefghijklmnop","rev":1,"submissionId":"v1-20260102T030405678Z-0a1b2c","path":"/path/to/submissions/v1-20260102T030405678Z-0a1b2c.json","status":"submitted","summary":"2 overrides, 1 annotations"}
 ```
 
-`created`, `updated` and `archived` events have `id`, `rev` and `session`.
+`created`, `updated`, `archived` and `draft` events have `id`, `rev` and `session`.
 
 ## Settings
 
@@ -71,7 +71,7 @@ A flag wins over an environment variable, which wins over `config.json` in the s
 | `--safe-html` | `QSHEET_SAFE_HTML=1` | `safeHtml` | off |
 | | | `accent` | teal. A hex color, also set from the top bar. |
 
-A running server keeps the settings it started with, except `accent`. After changing another one, run `qsheet serve --stop`; the next `create` starts it again. One server serves one store: using a second store on the same port is an error. The CLI replaces a running server of a different version by itself.
+A running server follows `accent` and `publicUrl` in `config.json` as they change, unless a flag or variable set the public URL when it started. It keeps its other settings. After changing one of those, run `qsheet serve --stop`; the next `create` starts it again. One server serves one store: using a second store on the same port is an error. The CLI replaces a running server of a different version by itself.
 
 ## Using it from another machine
 
@@ -95,7 +95,7 @@ Shortcuts are off while typing in a field, except those with `⌘` (or `Ctrl`) a
 | Choice | Arrows move, `Space` or `↵` picks, `O` goes to Other. |
 | Triage row | `J` `K` or `↓` `↑` move. `1`–`9` or the action's `key` picks and moves on. `N` note, `R` rationale. |
 | Draft | `⌘P` switches Write and Preview. `⇧⌘C` copies the text. |
-| Gallery | `←` `→` variant, `↑` `↓` screen, `Space` opens the image, `↵` picks, `N` note, `C` compares two, `B` blind labels. |
+| Gallery | `←` `→` variant, `↑` `↓` screen, `Space` opens the image, `↵` picks, `N` note, `C` compares two, `B` blind labels where `allow_unblind` is on. With nothing focused, these go to the gallery last used, or the first in view. |
 | Matrix | `T` swaps the axes. `1` `2` `3` set the thumbnail size. |
 | Open image | The gallery keys, and `F` for fit or actual size. |
 
@@ -129,13 +129,13 @@ Errors are `{ "error": "message" }`. `POST` and `PUT` need `Content-Type: applic
 | `GET /` | The Inbox. |
 | `GET /c/:id` | A page. `?rev=N` shows an old revision, read-only. |
 | `GET /c/:id/assets/*` | Images copied into the store. |
-| `GET /c/:id/files/*` | Files under the page's asset root. |
+| `GET /c/:id/files/*` | With `--no-copy-assets`, the images a revision of the page shows. 404 for any other file. |
 | `GET /assets/*` | The files in `dist/`. |
 | `GET /api/health` | `ok`, `version`, `pid`, `uptimeMs`, `pending`, `store`. |
 | `GET /api/canvases` | The `meta.json` of every page. Filter with `?status=` and `?session=`. |
 | `GET /api/canvases/:id` | `meta`, `document` (parsed), `markdown`, `draft`, `submission`, `diff`, `rev`, `readonly`. Takes `?rev=N`. |
-| `PUT /api/canvases/:id/draft` | Saves `{ rev, blocks, annotations, general_note }`. 409 if `rev` isn't current. |
-| `POST /api/canvases/:id/submit` | Takes the draft's fields, `duration_ms`, and `status: "cancelled"` to dismiss. Returns `submission`, `path`, `submissionId`. 400 for an answer the page doesn't allow, 409 for an old revision. |
+| `PUT /api/canvases/:id/draft` | Saves `{ rev, blocks, annotations, general_note }`. 409 if `rev` isn't current or the page is archived. |
+| `POST /api/canvases/:id/submit` | Takes the draft's fields, `duration_ms`, and `status: "cancelled"` to dismiss. Returns `submission`, `path`, `submissionId`. 400 for an answer the page doesn't allow, 409 for an old revision or an archived page. |
 | `POST /api/canvases/:id/reopen` | Undoes a dismissal. 409 for any other status. |
 | `POST /api/canvases/:id/archive` | Archives. |
 | `PUT /api/settings/accent` | `{ "accent": "#2563eb" }`, or `null` for the default. |
@@ -150,7 +150,7 @@ The events are `canvas.created`, `canvas.updated`, `canvas.submitted`, `canvas.a
 - **Other people on the machine** can, unless you set a token. Then every request needs `Authorization: Bearer <token>` or the `qsheet_auth` cookie. `create` adds `?t=<token>` to `url` (not to `localUrl` or `inbox`), and opening it sets the cookie and redirects to the plain address.
 - **A page's author is trusted.** HTML in prose runs with the page's access. Safe HTML sanitizes prose with DOMPurify and blocks inline event handlers. It is fixed when a page is created, or applies to every page if the server has it on. `qsheet:html` blocks are always sandboxed.
 - **Nothing loads from other sites.** The content security policy allows only the server itself and `data:` and `blob:` URIs for images, fonts and media.
-- **Files** are served only from the page's asset root and the store's copies. `..` and symlinks that lead outside are refused.
+- **Files** are served only from the store's copies and, with `--no-copy-assets`, the images the page shows. `..` and symlinks that lead outside are refused.
 
 ## Not built
 
