@@ -28,7 +28,7 @@ export function summaryStats(blocks, annotations) {
   };
 }
 
-/** The response JSON the agent reads. SPEC.md describes it; add fields, but don't rename or remove any. */
+/** The response JSON the agent reads. docs/pages.md describes it; add fields, but don't rename or remove any. */
 export function buildResponse({
   meta,
   revision,

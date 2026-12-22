@@ -10,7 +10,7 @@ const strict = {
 };
 
 export default [
-  { ignores: ['dist/', 'cli/vendor/', 'web/node_modules/', 'spec-assets/', '.qsheet/', '.galley/'] },
+  { ignores: ['dist/', 'cli/vendor/', 'web/node_modules/', '.qsheet/', '.galley/'] },
   js.configs.recommended,
   { rules: strict },
   {

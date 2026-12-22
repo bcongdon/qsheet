@@ -2,7 +2,7 @@
 
 A decision canvas for agents. The name is lowercase, said "cue sheet".
 
-SPEC.md is the locked implementation specification; spec-assets/reference-ui.html is the original mockup and spec-assets/screenshots/ shows the current UI.
+docs/pages.md describes the page format and responses, and docs/reference.md everything else; docs/screenshots/ shows the current UI.
 
 - Node 22+ ESM; root package has zero runtime dependencies. CLI imports only Node built-ins and the vendored YAML parser.
 - Build: `pnpm --dir web install --frozen-lockfile` then `pnpm --dir web build`.

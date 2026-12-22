@@ -152,7 +152,7 @@ Image paths are relative to the Markdown file, and the images are copied in. For
 
 HTML, CSS and script below a `---` line run in a sandboxed frame. Read `window.qsheet.initialValue` and call `window.qsheet.setValue(value)` with anything JSON-serializable. Give the block an `id`, a `label` and a `default`. Prefer the other blocks.
 
-Full syntax: `SPEC.md` section 3 in the clone. Worked examples: `examples/`, starting with `pr-triage.md`; `every-state.md` uses every block.
+Full syntax: `docs/pages.md` in the clone. Worked examples: `examples/`, starting with `pr-triage.md`; `every-state.md` uses every block.
 
 ## When something's off
 

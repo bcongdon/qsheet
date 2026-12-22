@@ -9,8 +9,8 @@ Read https://raw.githubusercontent.com/bcongdon/qsheet/main/skills/qsheet/SKILL.
 ```
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="spec-assets/screenshots/qsheet-canvas-dark.png">
-  <img alt="A qsheet page: a table of pull requests with a suggested action on each row, a release question and an editable draft" src="spec-assets/screenshots/qsheet-canvas-light.png">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/qsheet-canvas-dark.png">
+  <img alt="A qsheet page: a table of pull requests with a suggested action on each row, a release question and an editable draft" src="docs/screenshots/qsheet-canvas-light.png">
 </picture>
 
 **qsheet** gives your coding agent a better way to ask than a wall of chat. It writes up what it needs decided, with its own suggestions filled in. You confirm, change or annotate them in the browser, and it gets your answers back as structured data.
@@ -61,7 +61,7 @@ options:
 ```
 ````
 
-[`examples/every-state.md`](examples/every-state.md) shows every block. [`SPEC.md`](SPEC.md) has the full syntax and response format.
+[`examples/every-state.md`](examples/every-state.md) shows every block. [`docs/pages.md`](docs/pages.md) has the full syntax and response format.
 
 ## Agent skill
 
