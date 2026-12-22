@@ -1,0 +1,31 @@
+{
+  "name": "qsheet",
+  "version": "0.1.0",
+  "description": "A decision canvas for agents",
+  "type": "module",
+  "bin": {
+    "qsheet": "./bin/qsheet.mjs"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "license": "MIT",
+  "files": [
+    "bin",
+    "cli",
+    "dist",
+    "skills",
+    "examples",
+    "README.md",
+    "LICENSE",
+    "THIRD_PARTY_LICENSES.txt"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "prepack": "pnpm --dir web build"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bcongdon/qsheet.git"
+  }
+}

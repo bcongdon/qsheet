@@ -1,0 +1,112 @@
+// Regressions from hands-on review: shortcuts inside annotations, layout that must not move, links, accent colour, one Submit.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import {spawnSync} from 'node:child_process';
+import {browserFixture,screenshot,root} from './browser-helper.mjs';
+import {accentTokens,contrast} from '../web/src/accent.js';
+
+const open=async(page,base,id)=>{await page.goto(`${base}/c/${id}`);await page.waitForFunction(()=>window.__QSHEET_READY__===true);};
+const submitted=page=>page.locator('.footer-status').innerText().then(t=>/^Submitted|Read-only/.test(t));
+
+test('⌘↵ inside an annotation or note finishes it without submitting',{timeout:60000},async t=>{
+  const {page,store,c,errors}=await browserFixture(t,{example:'every-state.md',all:false});
+  const prose=page.locator('.prose-block').filter({has:page.locator('p')}).first(),cards=prose.locator('.annot-card');
+  const compose=async()=>{await prose.focus();await page.keyboard.press('m');await prose.locator('.annot-composer').waitFor();};
+  // From the text field, and from the Question button (the case that used to submit the page).
+  await compose();await prose.locator('.annot-composer input').fill('One');await page.keyboard.press('Meta+Enter');assert.equal(await cards.count(),1);
+  await compose();await prose.locator('.annot-composer input').fill('Two');await prose.getByRole('radio',{name:'Question'}).click();await page.keyboard.press('Meta+Enter');assert.equal(await cards.count(),2);
+  assert.match(await cards.nth(1).innerText(),/Question/);
+  await cards.first().getByRole('button',{name:'Edit'}).click();await cards.first().locator('input').fill('One, edited');await page.keyboard.press('Control+Enter');
+  assert.match(await cards.first().innerText(),/One, edited/);
+  const row=page.locator('.triage-row').filter({has:page.locator('.note-add:visible:not(:disabled)')}).first();const rowId=await row.getAttribute('data-row-id'),same=page.locator(`[data-row-id="${rowId}"]`).first();
+  await row.locator('.note-add').click();await page.keyboard.type('Later');await page.keyboard.press('Meta+Enter');
+  assert.equal(await same.evaluate(n=>document.activeElement===n),true);
+  assert.equal(await submitted(page),false);assert.equal(store.get(c.meta.id).submission??null,null);
+  // A half-written annotation is kept when the page is submitted from elsewhere.
+  await compose();await prose.locator('.annot-composer input').fill('Three');
+  await page.locator('#footerSubmitBtn').click();const anyway=page.getByRole('button',{name:'Submit anyway'});if(await anyway.isVisible())await anyway.click();
+  await page.waitForFunction(()=>/Submitted|Read-only/.test(document.querySelector('.footer-status').textContent));
+  assert.deepEqual(store.get(c.meta.id).submission.annotations.map(a=>a.comment),['One, edited','Two','Three']);
+  assert.deepEqual(errors,[]);
+});
+
+test('opening a note or rationale leaves the row and columns where they were; links open in new tabs',{timeout:60000},async t=>{
+  const {page,errors}=await browserFixture(t,{example:'every-state.md',all:false});
+  const box=n=>n.evaluate(e=>{const r=e.getBoundingClientRect();return [r.left,r.top+document.querySelector('.workspace-scroll').scrollTop,r.width,r.height].map(v=>Math.round(v*2)/2);});
+  const same=async(node,act,what)=>{const before=await box(node);await act();assert.deepEqual(await box(node),before,what);};
+  let tables=0;
+  for(const table of await page.locator('.triage-table:has(.col-action)').all()){
+    const row=table.locator('.triage-row').filter({has:page.locator('.note-add:visible:not(:disabled)')}).first();if(!await row.count())continue;tables++;
+    const id=await row.getAttribute('data-row-id'),stable=table.locator(`[data-row-id="${id}"]`),headers=table.locator('thead th');
+    const widths=()=>headers.evaluateAll(all=>all.map(n=>Math.round(n.getBoundingClientRect().width*2)/2));const before=await widths();
+    await same(stable,()=>stable.locator('.note-add').click(),'table row moved when its note opened');assert.deepEqual(await widths(),before);
+    // The field and the action pills share a left edge.
+    const edges=await stable.evaluate(n=>[n.querySelector('.seg-btn'),n.querySelector('.note-input')].map(e=>e.getBoundingClientRect().left));assert.ok(Math.abs(edges[0]-edges[1])<1,`edges ${edges}`);
+    await page.keyboard.press('Escape');
+  }
+  assert.ok(tables>0);
+  const found=page.locator('.triage-list .triage-row').filter({has:page.locator('.rationale-toggle')}).filter({has:page.locator('.note-add:visible:not(:disabled)')}).first();
+  const row=page.locator(`.triage-list [data-row-id="${await found.getAttribute('data-row-id')}"]`).first();
+  const toggle=row.locator('.rationale-toggle'),add=row.locator('.note-add');
+  const actions=row.locator('.seg-group'),actionsBefore=await box(actions);
+  await same(add,()=>toggle.click(),'Add note moved when the rationale opened');
+  assert.deepEqual(await box(actions),actionsBefore,'actions moved when the rationale opened');
+  assert.equal(await row.locator('.rationale-body').isVisible(),true);assert.equal(await toggle.getAttribute('aria-expanded'),'true');
+  await same(toggle,()=>add.click(),'Rationale moved when the note opened');
+  const links=await page.locator('.sheet a').evaluateAll(all=>all.map(a=>[a.getAttribute('href'),a.target,a.rel]));
+  assert.ok(links.length>0);
+  for(const [href,target,rel] of links){assert.equal(target,href.startsWith('#')?'':'_blank',href);assert.match(rel,/noopener/);}
+  assert.deepEqual(errors,[]);
+});
+
+test('accent colour: picker, CLI and readable tokens',{timeout:60000},async t=>{
+  for(const hex of ['#0f766e','#ffff00','#000000','#ffffff','#2563eb','#ff6600','#808080','#1a0033']){
+    const {light,dark}=accentTokens(hex);
+    for(const [set,sheet] of [[light,'#ffffff'],[dark,'#161a20']]){assert.ok(contrast(set.accent,set['accent-ink-on'])>=4.5,`${hex} button label`);assert.ok(contrast(set['accent-text'],sheet)>=4.5,`${hex} link`);assert.ok(contrast(set.accent,sheet)>=3,`${hex} mark`);}
+  }
+  const {page,dir,base,c,errors}=await browserFixture(t,{example:'every-state.md',all:false}),file=path.join(dir,'config.json');
+  fs.writeFileSync(file,JSON.stringify({publicUrl:'http://example.test',token:undefined}));
+  const accent=()=>page.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--accent').trim());
+  const original=await accent();
+  await page.getByRole('button',{name:'Accent color'}).click();await screenshot(page,'accent-panel');
+  const saved=page.waitForResponse(r=>r.url().endsWith('/api/settings/accent'));
+  await page.getByRole('button',{name:'Purple'}).click();assert.equal((await saved).status(),200);
+  assert.notEqual(await accent(),original);
+  assert.deepEqual(JSON.parse(fs.readFileSync(file)),{publicUrl:'http://example.test',accent:'#8b3fc7'});
+  await open(page,base,c.meta.id);assert.equal(await accent(),'#8b3fc7');
+  const cli=(...args)=>spawnSync(process.execPath,[path.join(root,'bin/qsheet.mjs'),'config',...args,'--store',dir],{encoding:'utf8'});
+  assert.equal(cli('set','accent','#2563eb').status,0);await open(page,base,c.meta.id);assert.equal(await accent(),'#2563eb');
+  assert.notEqual(cli('set','accent','red;}').status,0);
+  assert.equal(cli('unset','accent').status,0);await open(page,base,c.meta.id);assert.equal(await accent(),original);
+  const put=body=>page.evaluate(b=>fetch('/api/settings/accent',{method:'PUT',headers:{'Content-Type':'application/json','X-Qsheet-Request':'1'},body:JSON.stringify(b)}).then(r=>r.status),body);
+  assert.equal(await put({accent:'url(x)'}),400);assert.equal(await put({token:'x'}),400);
+  assert.equal('token' in JSON.parse(fs.readFileSync(file)),false);
+  assert.deepEqual(errors,[]);
+});
+
+test('one Submit; the next pending canvas then takes its place',{timeout:60000},async t=>{
+  const {page,store,c,errors}=await browserFixture(t);
+  const submit=page.locator('#footerSubmitBtn'),next=page.locator('#footerNextBtn');
+  assert.equal(await submit.isVisible(),true);assert.equal(await next.isVisible(),false);
+  assert.doesNotMatch(await page.locator('.topbar').innerText(),/Inbox/);
+  await page.keyboard.press('Meta+Enter');await next.waitFor();
+  assert.equal(await submit.isVisible(),false);assert.ok(page.url().endsWith(c.meta.id));assert.equal(store.get(c.meta.id).submission.status,'submitted');
+  await screenshot(page,'submitted-next');
+  await page.keyboard.press('Meta+Enter');await page.waitForURL(url=>!url.pathname.endsWith(c.meta.id));
+  await page.waitForFunction(()=>window.__QSHEET_READY__===true);assert.equal(await submit.isVisible(),true);
+  assert.deepEqual(errors,[]);
+});
+
+test('copying the payload confirms on the button without resizing it',{timeout:60000},async t=>{
+  const {page,context,c,errors}=await browserFixture(t,{example:'every-state.md',all:false});
+  await context.grantPermissions(['clipboard-read','clipboard-write']);
+  await page.locator('#topbarPayloadBtn').click();
+  const copy=page.getByRole('button',{name:'Copy JSON for agent'}),width=async()=>(await copy.boundingBox()).width,before=await width();
+  await screenshot(page,'copy-idle');await copy.click();await page.locator('.copy-btn.is-copied').waitFor();assert.equal(await width(),before);
+  assert.equal(JSON.parse(await page.evaluate(()=>navigator.clipboard.readText())).canvas_id,c.meta.id);
+  await page.waitForTimeout(350);await screenshot(page,'copy-done');
+  await page.locator('.copy-btn:not(.is-copied)').waitFor();
+  assert.deepEqual(errors,[]);
+});
