@@ -1,153 +1,147 @@
+// Text the agent wrote for the user to edit, with a Markdown preview and a diff against the original.
 import { el, button } from '../../web/src/dom.js';
 import { setAnswer } from '../../core/answers.mjs';
 import { renderMarkdown } from '../../web/src/markdown.js';
-import { reviewHint } from '../../web/src/answer-ui.js';
-export function lineDiff(before, after) {
-  const a = before.split('\n'),
-    b = after.split('\n'),
-    memo = Array.from({ length: a.length + 1 }, () => new Uint32Array(b.length + 1));
-  for (let i = a.length - 1; i >= 0; i--)
-    for (let j = b.length - 1; j >= 0; j--)
-      memo[i][j] = a[i] === b[j] ? memo[i + 1][j + 1] + 1 : Math.max(memo[i + 1][j], memo[i][j + 1]);
-  const result = [];
-  let i = 0,
-    j = 0;
-  while (i < a.length || j < b.length)
-    if (i < a.length && j < b.length && a[i] === b[j]) {
-      result.push({ type: 'ctx', text: a[i] });
-      i++;
-      j++;
-    } else if (j < b.length && (i === a.length || memo[i][j + 1] > memo[i + 1][j])) {
-      result.push({ type: 'add', text: b[j++] });
-    } else result.push({ type: 'del', text: a[i++] });
-  return result;
-}
+import { blockSection, reviewHint } from '../../web/src/answer-ui.js';
+import { lineDiff } from './line-diff.js';
+
+const MODES = ['Write', 'Preview', 'Diff'];
+// [button name, text put before the selection, text put after it]
+const FORMATS = [
+  ['Bold', '**', '**'],
+  ['Italic', '_', '_'],
+  ['Code', '`', '`'],
+  ['List', '- ', ''],
+  ['Link', '[', '](https://)'],
+];
+const DIFF_MARKS = { add: '+ ', del: '− ', ctx: '  ' };
+
 export function mount(block, answer, ctx) {
-  const section = el('section', 'section draft-block');
-  section.dataset.blockId = block.id;
-  section.append(el('h2', 'section-title', block.label));
-  const box = el('div', 'md-box'),
-    toolbar = el('div', 'md-toolbar'),
-    format = el('div', 'md-fmt-group'),
-    tabs = el('div', 'md-mode-tabs'),
-    content = el('div', 'md-content');
-  tabs.setAttribute('role', 'tablist');
-  let mode = 'Write',
-    generation = 0;
+  let mode = 'Write';
+  let latestShow = 0;
+
   const textarea = el('textarea', 'md-textarea');
   textarea.rows = block.rows || 6;
   textarea.value = answer.value || '';
   textarea.placeholder = block.placeholder || '';
   textarea.setAttribute('aria-label', block.label);
   textarea.disabled = !!ctx.readonly;
-  const tabButtons = {};
-  const edited = () => answer.value !== (block.default ?? '');
-  const updateStyle = () => {
-    answer.edited = edited();
-    box.classList.toggle('is-overridden', edited());
-    if (tabButtons.Diff) tabButtons.Diff.hidden = !edited();
-  };
-  const show = async (next) => {
-    mode = next;
-    const ticket = ++generation;
-    for (const [name, b] of Object.entries(tabButtons)) {
-      b.classList.toggle('active', name === mode);
-      b.setAttribute('aria-selected', String(name === mode));
+  textarea.addEventListener('input', recordEdit);
+
+  const formatGroup = el('div', 'md-fmt-group');
+  if (block.format === 'markdown')
+    for (const [name, before, after] of FORMATS)
+      formatGroup.append(editButton(name, () => wrapSelection(before, after)));
+  formatGroup.append(editButton('Reset', reset));
+  if (block.copy_button !== false) formatGroup.append(button('Copy', copy, 'md-fmt-btn'));
+
+  const tabs = Object.fromEntries(MODES.map((name) => [name, drawTab(name)]));
+  const tabList = el('div', 'md-mode-tabs');
+  tabList.setAttribute('role', 'tablist');
+  tabList.append(...Object.values(tabs));
+
+  const toolbar = el('div', 'md-toolbar');
+  toolbar.append(formatGroup, tabList);
+  const content = el('div', 'md-content');
+  const box = el('div', 'md-box');
+  box.append(toolbar, content);
+
+  const section = blockSection(block, 'draft-block');
+  section.append(el('h2', 'section-title', block.label), box);
+  reviewHint(section, answer);
+  section.addEventListener('keydown', onKeydown);
+  syncEdited();
+  show(ctx.readonly ? 'Preview' : 'Write');
+  return section;
+
+  function editButton(name, onClick) {
+    const node = button(name, onClick, 'md-fmt-btn');
+    node.disabled = !!ctx.readonly;
+    return node;
+  }
+
+  function drawTab(name) {
+    const tab = button(name, () => show(name), '');
+    tab.setAttribute('role', 'tab');
+    return tab;
+  }
+
+  async function show(nextMode) {
+    mode = nextMode;
+    const thisShow = ++latestShow;
+    for (const [name, tab] of Object.entries(tabs)) {
+      tab.classList.toggle('active', name === mode);
+      tab.setAttribute('aria-selected', String(name === mode));
     }
     if (mode === 'Write') content.replaceChildren(textarea);
-    else if (mode === 'Preview') {
-      const node = await renderMarkdown(answer.value || '', ctx.boot);
-      if (ticket !== generation) return;
-      node.classList.add('md-preview');
-      content.replaceChildren(node);
-    } else {
-      const diff = el('div', 'md-diff');
-      for (const line of lineDiff(block.default || '', answer.value || ''))
-        diff.append(
-          el(
-            'div',
-            `diff-line ${line.type}`,
-            (line.type === 'add' ? '+ ' : line.type === 'del' ? '− ' : '  ') + line.text,
-          ),
-        );
-      content.replaceChildren(diff);
+    else if (mode === 'Diff') content.replaceChildren(drawDiff(block.default || '', answer.value || ''));
+    else {
+      const preview = await renderMarkdown(answer.value || '', ctx.boot);
+      // Rendering takes a moment; by now the user may have switched tabs again.
+      if (thisShow !== latestShow) return;
+      preview.classList.add('md-preview');
+      content.replaceChildren(preview);
     }
-  };
-  const change = () => {
+  }
+
+  function recordEdit() {
     setAnswer(answer, textarea.value, block.default);
-    updateStyle();
+    syncEdited();
     ctx.changed();
-  };
-  textarea.addEventListener('input', change);
-  if (block.format === 'markdown') {
-    for (const [name, left, right] of [
-      ['Bold', '**', '**'],
-      ['Italic', '_', '_'],
-      ['Code', '`', '`'],
-      ['List', '- ', ''],
-      ['Link', '[', '](https://)'],
-    ]) {
-      const b = button(
-        name,
-        () => {
-          const start = textarea.selectionStart,
-            end = textarea.selectionEnd,
-            value = textarea.value.slice(start, end);
-          textarea.setRangeText(left + value + right, start, end, 'select');
-          change();
-          show('Write');
-          textarea.focus();
-        },
-        'md-fmt-btn',
-      );
-      b.disabled = !!ctx.readonly;
-      format.append(b);
-    }
   }
-  for (const name of ['Write', 'Preview', 'Diff']) {
-    const b = button(name, () => show(name), '');
-    b.setAttribute('role', 'tab');
-    b.setAttribute('aria-selected', String(name === mode));
-    tabButtons[name] = b;
-    tabs.append(b);
+
+  /** There is a diff to see only once the text differs from the agent's. */
+  function syncEdited() {
+    const edited = answer.value !== (block.default ?? '');
+    answer.edited = edited;
+    box.classList.toggle('is-overridden', edited);
+    tabs.Diff.hidden = !edited;
   }
-  const reset = button(
-    'Reset',
-    () => {
-      textarea.value = block.default || '';
-      change();
-      show(mode);
-    },
-    'md-fmt-btn',
-  );
-  reset.disabled = !!ctx.readonly;
-  format.append(reset);
-  const copy = async () => {
+
+  function wrapSelection(before, after) {
+    const { selectionStart: start, selectionEnd: end } = textarea;
+    const selected = textarea.value.slice(start, end);
+    textarea.setRangeText(before + selected + after, start, end, 'select');
+    recordEdit();
+    show('Write');
+    textarea.focus();
+  }
+
+  function reset() {
+    textarea.value = block.default || '';
+    recordEdit();
+    show(mode);
+  }
+
+  async function copy() {
     try {
       await navigator.clipboard.writeText(answer.value || '');
     } catch {
+      // The clipboard API needs HTTPS or localhost; over plain HTTP, copy the old way.
       textarea.focus();
       textarea.select();
       document.execCommand('copy');
     }
-  };
-  if (block.copy_button !== false) format.append(button('Copy', copy, 'md-fmt-btn'));
-  toolbar.append(format, tabs);
-  box.append(toolbar, content);
-  section.append(box);
-  reviewHint(section, answer);
-  section.addEventListener('keydown', (event) => {
-    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'p') {
+  }
+
+  function onKeydown(event) {
+    if (!event.metaKey && !event.ctrlKey) return;
+    const key = event.key.toLowerCase();
+    if (key === 'p') {
       event.preventDefault();
       event.stopPropagation();
       show(mode === 'Write' ? 'Preview' : 'Write');
     }
-    if ((event.metaKey || event.ctrlKey) && event.shiftKey && event.key.toLowerCase() === 'c') {
+    if (key === 'c' && event.shiftKey) {
       event.preventDefault();
       copy();
     }
-  });
-  updateStyle();
-  show(ctx.readonly ? 'Preview' : 'Write');
-  return section;
+  }
+}
+
+function drawDiff(before, after) {
+  const diff = el('div', 'md-diff');
+  for (const { type, text } of lineDiff(before, after))
+    diff.append(el('div', `diff-line ${type}`, DIFF_MARKS[type] + text));
+  return diff;
 }
