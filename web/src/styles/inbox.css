@@ -85,6 +85,17 @@
 .inbox-empty {
   padding: 24px 0;
 }
+.inbox-clear {
+  padding: 72px 0;
+  color: var(--ink-secondary);
+  font-size: 14px;
+  text-align: center;
+}
+.inbox-clear h2 {
+  margin: 18px 0 4px;
+  color: var(--ink);
+  font-size: 18px;
+}
 .inbox-byline {
   max-width: 36%;
   color: var(--ink-secondary);

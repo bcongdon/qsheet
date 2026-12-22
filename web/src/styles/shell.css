@@ -54,20 +54,6 @@
 }
 .brand-mark {
   display: grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  border-radius: 4px;
-  background: var(--ink);
-  color: var(--sheet);
-}
-[data-theme='dark'] .brand-mark {
-  background: var(--accent);
-  color: var(--accent-ink-on);
-}
-.brand-mark svg {
-  width: 13px;
-  height: 13px;
 }
 /* The tabs, "All canvases" and the item titles share one text edge, 18px in. */
 .rail-filters {
@@ -511,4 +497,26 @@
   justify-content: flex-end;
   gap: 8px;
   margin-top: 16px;
+}
+/* The quail stands on the banner's lower edge and rises into the gap above, so the banner is no taller for it. */
+.readonly-banner:has(.art-submitted) {
+  position: relative;
+  padding-left: 80px;
+}
+.art-submitted {
+  position: absolute;
+  bottom: -1px;
+  left: 14px;
+}
+.art-sorry {
+  display: block;
+  margin: 48px auto 16px;
+}
+
+/* The art's navy outline would vanish on a dark page. */
+.art {
+  height: auto;
+}
+[data-theme='dark'] .art {
+  filter: drop-shadow(0 0 0.7px #efe6d2) drop-shadow(0 0 0.7px #efe6d2);
 }

@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="spec-assets/quail-strut.webp" width="160" alt="A quail carrying a cue sheet in its beak">
+</p>
+
 <h1 align="center">qsheet</h1>
 
 <p align="center"><b>A decision canvas for agents.</b><br>Say it "cue sheet".</p>

@@ -32,6 +32,7 @@ const builds = await Promise.all([
     }),
   ),
 ]);
+fs.cpSync(`${web}/src/art`, `${root}/dist/art`, { recursive: true });
 const css = fs.readFileSync(`${web}/node_modules/katex/dist/katex.min.css`, 'utf8');
 fs.writeFileSync(
   `${root}/dist/vendor/katex.css`,

@@ -1,4 +1,5 @@
 import { views } from '../../blocks/views.js';
+import { art } from './art.js';
 import { mountAnnotations } from './annotations.js';
 import { el } from './dom.js';
 import { groupFigures, widenLargeFigures } from './figures.js';
@@ -21,7 +22,7 @@ export async function renderCanvas(workspace, state, changed) {
   const sheet = el('article', fillsPage ? 'sheet matrix-sheet' : 'sheet');
   sheet.classList.toggle('is-readonly', readonly);
   sheet.append(sheetHead(boot.meta, state.model.rev));
-  if (readonly) sheet.append(el('div', 'readonly-banner', readonlyText(boot, state.model.rev)));
+  if (readonly) sheet.append(readonlyBanner(boot, state.model.rev));
 
   // What every block view and annotation gets; blocks/README.md documents it.
   const ctx = { changed, readonly, boot, review: state.arrivedForReview };
@@ -56,11 +57,14 @@ function sheetHead(meta, rev) {
   return head;
 }
 
-function readonlyText(boot, rev) {
-  if (boot.readonly) return `Revision v${rev} · Read-only`;
+function readonlyBanner(boot, rev) {
+  const banner = (text) => el('div', 'readonly-banner', text);
+  if (boot.readonly) return banner(`Revision v${rev} · Read-only`);
   if (boot.meta.status === 'cancelled')
-    return 'Dismissed · Your answers were kept. Use Undo dismiss to keep working.';
-  return 'Submitted · Read-only';
+    return banner('Dismissed · Your answers were kept. Use Undo dismiss to keep working.');
+  const submitted = banner('Submitted · Read-only');
+  submitted.prepend(art('submitted', boot.basePath));
+  return submitted;
 }
 
 /** One `{ segment, node }` for each piece of prose and each block, in order. */

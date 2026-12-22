@@ -1,3 +1,4 @@
+import { art } from './art.js';
 import { canvasCaption, harnessOf, isPending, joinKnown } from './canvas-labels.js';
 import { button, el } from './dom.js';
 
@@ -9,7 +10,7 @@ const dateFormat = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'nu
  * The Inbox page: every canvas, filtered by status, harness and text. Call `show` with each new list; the page keeps
  * the user's tab, filters and typing, because canvases change while they are using it.
  */
-export function createInbox({ href }) {
+export function createInbox({ href, basePath }) {
   let canvases = [];
   let status = 'pending';
   const matchesStatus = (canvas, filter) => filter === 'all' || canvas.status === filter;
@@ -58,7 +59,11 @@ export function createInbox({ href }) {
     list.replaceChildren(
       ...shown.map((canvas) => canvasEntry(canvas, { href, showStatus: status === 'all' })),
     );
-    if (!shown.length) list.append(el('li', 'inbox-empty', 'No canvases match these filters.'));
+    if (shown.length) return;
+    const isUnfiltered = status === 'pending' && !harness.value && !search.value;
+    list.append(
+      isUnfiltered ? nothingPending(basePath) : el('li', 'inbox-empty', 'No canvases match these filters.'),
+    );
   }
 
   let head = el('div');
@@ -79,6 +84,16 @@ export function createInbox({ href }) {
   }
 
   return { node, show };
+}
+
+function nothingPending(basePath) {
+  const item = el('li', 'inbox-clear');
+  item.append(
+    art('asleep', basePath),
+    el('h2', '', 'Nothing needs you'),
+    el('p', '', 'When an agent has something to decide, it will show up here.'),
+  );
+  return item;
 }
 
 function inboxHead(canvases, href) {
