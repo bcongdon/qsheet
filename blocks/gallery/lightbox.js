@@ -201,6 +201,8 @@ function drawPane(gallery, index) {
 function drawPanePickButton(gallery, index) {
   const picked = showsAsPicked(gallery, variantAt(gallery.state, index).id);
   const pickButton = button(picked ? 'Selected' : 'Select', () => gallery.pick(index), 'pick-btn');
+  pickButton.setAttribute('aria-label', `${pickButton.textContent} ${variantLabel(gallery.state, index)}`);
+  pickButton.dataset.focusKey = `pane-pick:${index}`;
   pickButton.classList.toggle('selected', picked);
   pickButton.setAttribute('aria-pressed', String(picked));
   pickButton.disabled = !!gallery.ctx.readonly;

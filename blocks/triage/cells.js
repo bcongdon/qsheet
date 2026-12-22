@@ -50,3 +50,9 @@ export function inlineMarkdown(text, ctx, className) {
 function appendInline(node, text, ctx) {
   renderInline(text, ctx.boot).then((rendered) => node.append(...rendered.childNodes));
 }
+
+/** Keeps a link's text and drops emphasis and code marks, for screen readers. */
+export const withoutMarkdown = (text) =>
+  String(text)
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/[*_`~]/g, '');

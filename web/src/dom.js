@@ -23,5 +23,12 @@ export function withKeys(node, ...keys) {
   return node;
 }
 
+/** Replace a list of links, leaving the keyboard on the same one if it is still there. */
+export function replaceLinks(list, nodes) {
+  const focused = list.contains(document.activeElement) && document.activeElement.getAttribute('href');
+  list.replaceChildren(...nodes);
+  if (focused) list.querySelector(`a[href="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
+}
+
 /** The field containing `target`, if it is inside one. */
 export const inputFocus = (target) => target?.closest('input,textarea,select,[contenteditable]');

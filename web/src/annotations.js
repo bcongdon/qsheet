@@ -100,12 +100,21 @@ export function mountAnnotations(segment, proseElement, annotations, ctx) {
   }
 }
 
+/** The first words of a passage, to tell the buttons apart by ear. */
+function opening(markdown) {
+  const words = markdown
+    .replace(/[#*_`>|[\]]/g, '')
+    .trim()
+    .split(/\s+/);
+  return words.slice(0, 6).join(' ') + (words.length > 6 ? '…' : '');
+}
+
 /** The + in the margin. */
 function drawAddButton(segment, onClick) {
   const addButton = button('', onClick, 'annot-margin-btn');
   addButton.append(plusIcon());
   addButton.title = 'Annotate (M)';
-  addButton.setAttribute('aria-label', `Annotate ${segment.block_id}`);
+  addButton.setAttribute('aria-label', `Annotate "${opening(segment.markdown)}"`);
   return addButton;
 }
 

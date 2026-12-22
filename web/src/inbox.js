@@ -1,6 +1,6 @@
 import { art } from './art.js';
 import { canvasCaption, harnessOf, isPending, joinKnown } from './canvas-labels.js';
-import { button, el } from './dom.js';
+import { button, el, replaceLinks } from './dom.js';
 
 const FILTERS = ['pending', 'all', 'submitted'];
 const capitalize = (word) => word[0].toUpperCase() + word.slice(1);
@@ -56,8 +56,9 @@ export function createInbox({ href }) {
         (!harness.value || harnessOf(canvas) === harness.value) &&
         searchText(canvas).includes(search.value.toLowerCase()),
     );
-    list.replaceChildren(
-      ...shown.map((canvas) => canvasEntry(canvas, { href, showStatus: status === 'all' })),
+    replaceLinks(
+      list,
+      shown.map((canvas) => canvasEntry(canvas, { href, showStatus: status === 'all' })),
     );
     if (shown.length) return;
     const isUnfiltered = status === 'pending' && !harness.value && !search.value;

@@ -13,6 +13,7 @@
 }
 .block-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
   padding: 0 var(--bleed) 10px;
@@ -20,7 +21,7 @@
 }
 .block-head .section-title {
   flex: 1;
-  min-width: 0;
+  min-width: min-content;
   letter-spacing: -0.01em;
 }
 .matrix-sheet .block-head .section-title {

@@ -17,7 +17,9 @@ export function createSidebar({ shell, main, startsClosed, currentId, href }) {
   shell.classList.toggle(CLOSED, narrow.matches || closed);
 
   function toggle() {
+    const hadFocus = list.node.contains(document.activeElement);
     const nowClosed = shell.classList.toggle(CLOSED);
+    if (hadFocus) document.querySelector('#railToggleBtn')?.focus();
     if (!narrow.matches) writeSetting('sidebar', nowClosed ? 'closed' : 'open');
   }
 

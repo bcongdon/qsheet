@@ -30,6 +30,7 @@ const shell = el('div', 'app-shell');
 const main = el('main', 'main');
 const workspace = el('div', 'workspace-scroll');
 workspace.id = 'workspace';
+workspace.tabIndex = -1;
 
 const sidebar = createSidebar({
   shell,
@@ -41,12 +42,17 @@ const sidebar = createSidebar({
 const inbox = state.model ? null : createInbox({ href: wire.href });
 const saving = createSaving(state, wire, {
   onStatus: () => footer.update(),
-  onEdit: () => drawer.update(),
+  onEdit: () => {
+    drawer.update();
+    submission.clearAnswered();
+  },
   onMerged: () => showCanvas(),
 });
 const drawer = createPayloadDrawer({
   getPayload: () => currentPayload(state),
   onError: saving.showError,
+  // The page behind the drawer is out of reach until it closes, for the keyboard as much as for the mouse.
+  onToggle: (open) => (shell.inert = open),
 });
 const submission = createSubmit(
   { state, wire, saving, workspace },
@@ -152,6 +158,8 @@ async function start() {
   sidebar.showCanvases(state.canvases);
   if (inbox) workspace.append(inbox.node);
   wire.events(onServerEvent, onReconnect);
+  // So that the space bar and arrows scroll, and Tab starts at the content.
+  if (document.activeElement === document.body) workspace.focus({ preventScroll: true });
   if (state.model) await showCanvas();
   else inbox.show(state.canvases);
   window.__QSHEET_READY__ = true;

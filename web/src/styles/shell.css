@@ -6,6 +6,7 @@
   display: flex;
   width: 100vw;
   height: 100vh;
+  height: 100dvh; /* without the part a phone's toolbar covers */
   overflow: hidden;
 }
 .main {
@@ -14,6 +15,7 @@
   display: flex;
   flex-direction: column;
   height: 100vh;
+  height: 100dvh; /* without the part a phone's toolbar covers */
 }
 
 /* Sidebar */
@@ -329,6 +331,10 @@
 }
 
 /* Scroll area. Sticky offsets start inside its padding, so sticky heads subtract --scroll-pad-top to reach the edge. */
+.workspace-scroll:focus-visible,
+.readonly-banner:focus-visible {
+  outline: none;
+}
 .workspace-scroll {
   --scroll-pad-top: 16px;
   flex: 1;
@@ -432,6 +438,7 @@
   flex-direction: column;
   width: min(var(--drawer-width), 92vw);
   height: 100vh;
+  height: 100dvh; /* without the part a phone's toolbar covers */
   border-left: 1px solid var(--border);
   background: var(--sheet);
   box-shadow: var(--shadow-modal);
@@ -505,14 +512,6 @@
   stroke-dashoffset: 0;
   transition: stroke-dashoffset 0.22s ease-out 0.06s;
 }
-@media (prefers-reduced-motion: reduce) {
-  .copy-label > span,
-  .copy-sheets,
-  .is-copied .copy-tick {
-    transition: none;
-  }
-}
-
 /* Reset dialog */
 .confirm-dialog {
   max-width: 380px;

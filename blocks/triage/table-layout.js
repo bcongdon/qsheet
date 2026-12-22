@@ -2,7 +2,7 @@
 // actions; in a matrix every action is a column of its own, and a row may give text for each in `options`.
 import { el } from '../../web/src/dom.js';
 import { reviewHint } from '../../web/src/answer-ui.js';
-import { columnClass, inlineMarkdown, renderCell } from './cells.js';
+import { columnClass, inlineMarkdown, renderCell, withoutMarkdown } from './cells.js';
 import { extrasLine } from './row-extras.js';
 
 const isMatrix = (view) => view.layout === 'matrix';
@@ -86,12 +86,6 @@ function drawMatrixOption(view, { row, optionButton }, action) {
   cell.append(option);
   return cell;
 }
-
-/** Keeps a link's text and drops emphasis and code marks, for screen readers. */
-const withoutMarkdown = (text) =>
-  String(text)
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/[*_`~]/g, '');
 
 /** The full-width line under a row, for its detail, review hint and rationale. */
 function drawSubRow(view, { note, rationale, detail, flagged, actionAnswer }) {

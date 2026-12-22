@@ -1,6 +1,6 @@
 import { art } from './art.js';
 import { canvasCaption, isPending, joinKnown } from './canvas-labels.js';
-import { button, el } from './dom.js';
+import { button, el, replaceLinks } from './dom.js';
 
 /**
  * The sidebar: the way back to the Inbox, then the canvases. Starts with only the pending ones. Call `show` with each
@@ -34,8 +34,9 @@ export function createSidebarList({ currentId, href }) {
     markPressed(pendingTab, pendingOnly);
     markPressed(allTab, !pendingOnly);
     const shown = pendingOnly ? canvases.filter(isPending) : canvases;
-    list.replaceChildren(
-      ...shown.map((canvas) =>
+    replaceLinks(
+      list,
+      shown.map((canvas) =>
         canvasLink(canvas, { href, isCurrent: canvas.id === currentId, showStatus: !pendingOnly }),
       ),
     );

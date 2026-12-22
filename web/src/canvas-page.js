@@ -18,7 +18,6 @@ export async function renderCanvas(workspace, state, changed) {
 
   const fillsPage = isFullPage(boot);
   workspace.classList.toggle('matrix-scroll', fillsPage);
-  workspace.replaceChildren();
 
   const sheet = el('article', fillsPage ? 'sheet matrix-sheet' : 'sheet');
   sheet.classList.toggle('is-readonly', readonly);
@@ -38,7 +37,9 @@ export async function renderCanvas(workspace, state, changed) {
   const enhanced = enhanceRich(sheet, boot);
   await Promise.race([enhanced, new Promise((resolve) => setTimeout(resolve, ENHANCE_GRACE_MS))]);
   if (thisRender !== latestRender) return;
+  const { scrollTop } = workspace;
   workspace.replaceChildren(sheet);
+  workspace.scrollTop = scrollTop;
   await enhanced;
   widenLargeFigures(sheet);
 }
@@ -63,7 +64,11 @@ function sheetHead(meta, rev) {
 }
 
 function readonlyBanner(boot, rev) {
-  const banner = (text) => el('div', 'readonly-banner', text);
+  const banner = (text) => {
+    const node = el('div', 'readonly-banner', text);
+    node.tabIndex = -1; // submit.js moves the keyboard here
+    return node;
+  };
   if (boot.readonly) return banner(`Revision v${rev} · Read-only`);
   if (boot.meta.status === 'cancelled')
     return banner('Dismissed · Your answers were kept. Use Undo dismiss to keep working.');

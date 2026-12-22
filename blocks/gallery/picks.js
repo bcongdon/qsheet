@@ -2,7 +2,7 @@
 import { isModified } from '../../core/answers.mjs';
 import { activeClass } from '../../web/src/answer-ui.js';
 import { button } from '../../web/src/dom.js';
-import { variantAt } from './state.js';
+import { variantAt, variantLabel } from './state.js';
 
 /** While blind, the agent's suggestion isn't shown: it would sway a choice meant to be made without it. */
 export function showsAsPicked({ answer, state }, variantId) {
@@ -19,6 +19,12 @@ export function drawPickButton(gallery, variantIndex) {
   return pickButton;
 }
 
+const labelOf = (state, id) =>
+  variantLabel(
+    state,
+    [...state.order.keys()].find((index) => variantAt(state, index).id === id),
+  );
+
 /** Brings the block and its Select buttons in line with the answer. The lightbox draws its own. */
 export function syncPicks(gallery) {
   gallery.section.classList.toggle('is-overridden', isModified(gallery.answer));
@@ -27,6 +33,7 @@ export function syncPicks(gallery) {
     const picked = showsAsPicked(gallery, id);
     const isSuggestion = activeClass(gallery.answer, id) === 'active-ai';
     pickButton.textContent = picked ? 'Selected' : 'Select';
+    pickButton.setAttribute('aria-label', `${pickButton.textContent} ${labelOf(gallery.state, id)}`);
     pickButton.setAttribute('aria-pressed', String(picked));
     pickButton.className = 'pick-btn';
     if (picked) pickButton.classList.add(...(isSuggestion ? ['active-ai'] : ['selected', 'active-user']));

@@ -1,7 +1,7 @@
 // One row's behaviour: picking an action, its note and its rationale. How it looks is up to the layout.
 import { el, button } from '../../web/src/dom.js';
 import { pickOption, syncOption } from '../../web/src/answer-ui.js';
-import { inlineMarkdown } from './cells.js';
+import { inlineMarkdown, withoutMarkdown } from './cells.js';
 import { createNote, createRationale } from './row-extras.js';
 import { isRowModified } from './filters.js';
 
@@ -65,7 +65,7 @@ export function createRow(view, row, drawRow) {
   function actionGroup() {
     const group = el('div', 'seg-group');
     group.setAttribute('role', multi ? 'group' : 'radiogroup');
-    group.setAttribute('aria-label', `${row.id} action`);
+    group.setAttribute('aria-label', `Action for ${withoutMarkdown(row.title || row.id)}`);
     group.append(...block.actions.map((action) => optionButton(action, 'seg-btn', action.label)));
     return group;
   }

@@ -13,6 +13,7 @@ export function createSubmit(
   const { boot } = state;
   const banner = el('div', 'error-banner validation-banner');
   banner.hidden = true;
+  banner.setAttribute('role', 'alert');
   banner.append(
     el('span', '', 'Complete the highlighted field, or submit the current answers.'),
     button('Submit anyway', () => submit({ allowMissing: true }), 'btn btn-quiet'),
@@ -44,6 +45,8 @@ export function createSubmit(
         state.readonly = true;
         boot.meta.status = status;
         await onStatusChange();
+        // Says what happened, to screen readers too, and is where the page now starts.
+        workspace.querySelector('.readonly-banner')?.focus();
       }
     } catch (error) {
       saving.showError(error);
@@ -66,8 +69,18 @@ export function createSubmit(
     }
   }
 
+  /** Take the outline and the banner away once the question they are about has an answer. */
+  function clearAnswered() {
+    if (banner.hidden) return;
+    const missing = missingRequired(boot.document, state.model);
+    for (const block of workspace.querySelectorAll('.missing-field'))
+      if (!missing.includes(block.dataset.blockId)) block.classList.remove('missing-field');
+    banner.hidden = !missing.length;
+  }
+
   return {
     banner,
+    clearAnswered,
     submit: () => submit(),
     dismiss: () => submit({ status: 'cancelled', allowMissing: true }),
     reopen,
@@ -83,6 +96,7 @@ function showMissingField(workspace, blockId) {
   const block = workspace.querySelector(`[data-block-id="${CSS.escape(blockId)}"]`);
   if (!block) return;
   block.classList.add('missing-field');
-  block.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  block.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'center' });
   (block.querySelector(':is(input,button,textarea):not(:disabled)') || block).focus();
 }

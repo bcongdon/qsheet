@@ -1,4 +1,6 @@
 const EDITABLE = 'input,textarea,select,[contenteditable]:not([contenteditable="false"])';
+/** What covers the page and has keys of its own: the reset dialog and a gallery's lightbox. */
+const OPEN_DIALOG = 'dialog[open],[role="dialog"][aria-modal="true"]';
 const isEditing = () => !!document.activeElement?.closest(EDITABLE);
 
 /**
@@ -29,6 +31,7 @@ const leaveField = () => document.activeElement.blur();
 export function installShortcuts(page) {
   const table = shortcutTable(page);
   window.addEventListener('keydown', (event) => {
+    if (document.querySelector(OPEN_DIALOG)) return;
     const shortcut = table.find((candidate) => matches(candidate, event));
     if (!shortcut) return;
     if (!shortcut.keepDefault) event.preventDefault();

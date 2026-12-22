@@ -2,10 +2,15 @@ import { button, el, withKeys } from './dom.js';
 import { stats } from './model.js';
 import { nextPendingCanvas } from './page-state.js';
 
+const ROUTINE = ['Saved', 'Saving...'];
+
 /** The bar at the bottom of a canvas: what state the answers are in, and what the user can do with them. */
 export function createFooter(state, { onReset, onReopen, onDismiss, onSubmit, onNext, onLoadRevision }) {
   const { boot } = state;
   const status = el('span', 'footer-status');
+  // Read out by screen readers. Every edit saves, so only what isn't routine goes in here.
+  const announcement = el('span', 'sr-only');
+  announcement.setAttribute('role', 'status');
 
   const resetButton = button('Reset', onReset, 'btn-text');
   resetButton.title = 'Reset all answers on this canvas';
@@ -26,7 +31,7 @@ export function createFooter(state, { onReset, onReopen, onDismiss, onSubmit, on
   const actions = el('div', 'footer-actions');
   actions.append(resetButton, reopenButton, dismissButton, submitButton, nextButton, loadButton);
   const node = el('footer', 'sticky-footer');
-  node.append(status, actions);
+  node.append(status, announcement, actions);
 
   /** Redraws from the page state; safe to call at any time. */
   function update() {
@@ -34,6 +39,9 @@ export function createFooter(state, { onReset, onReopen, onDismiss, onSubmit, on
     const { readonly, newRevision } = state;
     const next = nextPendingCanvas(state);
     status.textContent = statusText(state);
+    const isRoutine = !newRevision && (readonly || ROUTINE.includes(state.saveStatus));
+    const news = isRoutine ? '' : status.textContent;
+    if (announcement.textContent !== news) announcement.textContent = news;
     resetButton.hidden = readonly || !!newRevision;
     reopenButton.hidden = !isDismissed(boot) || boot.mode === 'static' || !!boot.readonly;
     dismissButton.hidden = readonly || !!newRevision;

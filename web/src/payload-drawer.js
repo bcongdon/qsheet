@@ -7,7 +7,7 @@ const COPY_ICON_AND_LABEL =
   '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g class="copy-sheets"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M3.5 10.5a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1"/></g><path class="copy-tick" pathLength="1" d="M3 8.5l3.2 3.2L13 4.8"/></svg><span class="copy-label"><span>Copy JSON for agent</span><span aria-hidden="true">Copied</span></span>';
 
 /** The drawer showing the JSON the agent receives. `getPayload` returns it, or null on a page without answers. */
-export function createPayloadDrawer({ getPayload, onError }) {
+export function createPayloadDrawer({ getPayload, onError, onToggle }) {
   const preview = el('pre', 'json-pre');
   preview.id = 'jsonPreview';
   const body = el('div', 'drawer-body');
@@ -38,9 +38,12 @@ export function createPayloadDrawer({ getPayload, onError }) {
   const isOpen = () => node.classList.contains('open');
 
   function toggle(open = !isOpen()) {
+    if (open === isOpen()) return;
+    const focused = document.activeElement;
     node.classList.toggle('open', open);
+    onToggle(open);
     if (open) {
-      returnFocusTo = document.activeElement;
+      returnFocusTo = focused;
       update();
       closeButton.focus();
     } else if (returnFocusTo?.isConnected) returnFocusTo.focus();

@@ -1,0 +1,46 @@
+/*
+ * The page on paper, with the system's high-contrast colors, and for people who asked for less motion.
+ */
+@media print {
+  /* The screen layout scrolls inside a fixed frame; paper needs one long page. */
+  html,
+  body,
+  .app-shell,
+  .main,
+  .workspace-scroll,
+  .matrix-sheet {
+    display: block;
+    width: auto;
+    height: auto;
+    overflow: visible;
+  }
+  .rail,
+  .rail-edge,
+  .topbar,
+  .sticky-footer,
+  .validation-banner,
+  .annot-margin-btn {
+    display: none;
+  }
+}
+
+/* High contrast drops every background, which is all that marks some picks. */
+@media (forced-colors: active) {
+  [aria-checked='true'] > .radio-dot::after {
+    background: CanvasText;
+    forced-color-adjust: none;
+  }
+  :is([role='radio'], [role='checkbox'], .pick-btn):is([aria-checked='true'], [aria-pressed='true']) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation-duration: 0.01ms !important;
+  }
+}
