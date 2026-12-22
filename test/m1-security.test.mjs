@@ -86,6 +86,14 @@ test('raw and encoded traversal, null bytes and escaping symlinks return 403', a
   }
 });
 
+test('asking for a folder is a 404 and leaves the daemon running', async (t) => {
+  const { port, canvas, directory } = await fixture(t);
+  fs.mkdirSync(path.join(directory, 'folder'));
+  for (const pathname of ['/assets/', `/c/${canvas.meta.id}/files/`, `/c/${canvas.meta.id}/files/folder`])
+    assert.equal((await request(port, pathname)).status, 404, pathname);
+  assert.equal((await request(port, '/api/health')).status, 200);
+});
+
 test('token exchange strips token and sets HttpOnly SameSite cookie; APIs require auth', async (t) => {
   const token = 'local-secret-123';
   const { port, canvas } = await fixture(t, { token });

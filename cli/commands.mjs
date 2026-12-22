@@ -1,240 +1,223 @@
+// The command line. Each command gets { args, options, config, store }: `args` is what follows its name, and
+// `config` the settings from config.mjs. A thrown error is printed as is, with exit code 1.
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { Store, atomicWrite } from './store.mjs';
-import { ensureDaemon } from './daemon.mjs';
-import { settings, readConfig, doctor } from './tailscale.mjs';
 import { normalizeAccent } from '../core/accent.mjs';
+import { parseArgs } from './args.mjs';
+import { authHeaders, localURL, readConfig, settings, writeConfig } from './config.mjs';
+import { startDaemon } from './daemon.mjs';
+import { doctor } from './doctor.mjs';
+import { ensureDaemon } from './ensure-daemon.mjs';
+import { VERSION } from './package-info.mjs';
+import { Store } from './store.mjs';
 import { markdownSummary } from './summary.mjs';
 import { watchSubmissions } from './watch.mjs';
-export function parseArgs(args) {
-  const options = {},
-    positional = [];
-  const booleans = new Set([
-    'json',
-    'open',
-    'no-serve',
-    'no-copy-assets',
-    'static',
-    'safe-html',
-    'inline-images',
-    'no-inline-images',
-    'once',
-    'quiet-start',
-    'all',
-    'pending',
-    'submitted',
-    'archived',
-    'include-source',
-    'daemon',
-    'foreground',
-    'status',
-    'stop',
-    'help',
-  ]);
-  for (let i = 0; i < args.length; i++) {
-    const a = args[i];
-    if (a === '-o') {
-      options.o = args[++i];
-      continue;
-    }
-    if (a.startsWith('--')) {
-      const [key, ...parts] = a.slice(2).split('=');
-      options[key] = parts.length ? parts.join('=') : booleans.has(key) ? true : args[++i];
-      if (options[key] === undefined) throw Error(`Missing value for --${key}`);
-    } else positional.push(a);
+
+const commands = {
+  create,
+  update,
+  read,
+  list,
+  watch,
+  archive,
+  render,
+  serve,
+  config: configure,
+  doctor: runDoctor,
+};
+
+const HELP = `qsheet ${VERSION}: a decision canvas for agents
+
+Usage: qsheet <${Object.keys(commands).join('|')}> [arguments]
+
+Create: qsheet create review.md --json
+Static: qsheet render review.md --static -o review.html
+Watch: qsheet watch <id> --once --quiet-start --since-rev 1
+Accent: qsheet config set accent "#2563eb"   (qsheet config unset accent restores the default)`;
+
+export async function main(argv) {
+  const { options, positional } = parseArgs(argv);
+  const [name, ...args] = positional;
+  if (!name || options.help) {
+    console.log(HELP);
+    return;
   }
-  return { options, positional };
+  const config = settings(options);
+  const store = new Store(config.store);
+  if (!Object.hasOwn(commands, name)) throw new Error(`Unknown command: ${name}`);
+  await commands[name]({ args, options, config, store });
 }
-const output = (value) => process.stdout.write(JSON.stringify(value, null, 2) + '\n');
-const input = (file) => (file === '-' ? fs.readFileSync(0, 'utf8') : fs.readFileSync(file, 'utf8'));
-export async function main(args) {
-  const { options: o, positional: p } = parseArgs(args),
-    [command, id, file] = p;
-  if (!command || o.help) {
-    console.log(
-      'qsheet 0.1.0: a decision canvas for agents\n\nUsage: qsheet <create|update|read|list|watch|archive|render|serve|config|doctor> [arguments]\n\nCreate: qsheet create review.md --json\nStatic: qsheet render review.md --static -o review.html\nWatch: qsheet watch <id> --once --quiet-start --since-rev 1\nAccent: qsheet config set accent "#2563eb"   (qsheet config unset accent restores the default)',
-    );
-    return;
-  }
-  const config = settings(o),
-    store = new Store(config.store);
-  if (command === 'create' || command === 'update') {
-    const sourceFile = command === 'create' ? id : file;
-    if (!sourceFile) throw Error(`Usage: qsheet ${command} ${command === 'update' ? '<id> ' : ''}<file|->`);
-    const opts = {
-      ...o,
-      sourcePath: sourceFile === '-' ? undefined : path.resolve(sourceFile),
-      assetRoot: path.resolve(
-        o['asset-root'] || (sourceFile === '-' ? process.cwd() : path.dirname(sourceFile)),
-      ),
-      copyAssets: !o['no-copy-assets'],
-      safeHtml: config.safeHtml,
-      cwd: process.cwd(),
-    };
-    const result =
-      command === 'create'
-        ? store.create(input(sourceFile), opts)
-        : store.update(id, input(sourceFile), opts);
-    if (!o['no-serve']) await ensureDaemon(config);
-    const cid = result.meta.id,
-      rev = result.meta.currentRev;
-    let url = `${config.publicUrl}/c/${cid}`;
-    if (config.token) url += '?t=' + encodeURIComponent(config.token);
-    const info = {
-      id: cid,
-      rev,
+
+const printJSON = (value) => process.stdout.write(JSON.stringify(value, null, 2) + '\n');
+
+/** A file's text, or standard input for `-`. */
+const readSource = (file) => fs.readFileSync(file === '-' ? 0 : file, 'utf8');
+
+/** Where a source file's relative image paths start from. */
+const assetRootFor = (file, options) =>
+  path.resolve(options['asset-root'] || (file === '-' ? process.cwd() : path.dirname(file)));
+
+const publishOptions = (file, options, config) => ({
+  ...options,
+  sourcePath: file === '-' ? undefined : path.resolve(file),
+  assetRoot: assetRootFor(file, options),
+  copyAssets: !options['no-copy-assets'],
+  safeHtml: config.safeHtml,
+});
+
+async function create({ args: [file], options, config, store }) {
+  if (!file) throw new Error('Usage: qsheet create <file|->');
+  const canvas = store.create(readSource(file), publishOptions(file, options, config));
+  await announce(canvas.meta, options, config);
+}
+
+async function update({ args: [id, file], options, config, store }) {
+  if (!file) throw new Error('Usage: qsheet update <id> <file|->');
+  const canvas = store.update(id, readSource(file), publishOptions(file, options, config));
+  await announce(canvas.meta, options, config);
+}
+
+/** Make sure a published canvas can be opened, then say where it is. */
+async function announce({ id, currentRev }, options, config) {
+  if (!options['no-serve']) await ensureDaemon(config);
+  const query = config.token ? `?t=${encodeURIComponent(config.token)}` : '';
+  const url = `${config.publicUrl}/c/${id}${query}`;
+  if (options.json)
+    printJSON({
+      id,
+      rev: currentRev,
       url,
-      localUrl: `http://127.0.0.1:${config.port}/c/${cid}`,
-      inbox: config.publicUrl + '/',
+      localUrl: `${localURL(config.port)}/c/${id}`,
+      inbox: `${config.publicUrl}/`,
       store: config.store,
-    };
-    if (o.json) output(info);
-    else console.log(url);
-    if (o.open) {
-      const proc = spawn(process.platform === 'darwin' ? 'open' : 'xdg-open', [url], {
-        stdio: 'ignore',
-        detached: true,
-      });
-      proc.unref();
-    }
-    return;
-  }
-  if (command === 'list') {
-    const status = o.all
-      ? 'all'
-      : o.submitted
-        ? 'submitted'
-        : o.archived
-          ? 'archived'
-          : o.pending
-            ? 'pending'
-            : undefined;
-    const rows = store.list({ status, session: o.session });
-    if (o.json) output(rows);
-    else for (const m of rows) console.log(`${m.id}\tv${m.currentRev}\t${m.status}\t${m.title}`);
-    return;
-  }
-  if (command === 'read') {
-    if (!id) throw Error('Usage: qsheet read <id>');
-    const data = store.get(id, { rev: o.rev === 'latest' ? undefined : o.rev });
-    const dir = path.join(config.store, 'canvases', id, 'submissions');
-    const files = fs.existsSync(dir)
-      ? fs
-          .readdirSync(dir)
-          .filter(
-            (n) => n.endsWith('.json') && (!o.rev || o.rev === 'latest' || n.startsWith('v' + o.rev + '-')),
-          )
-          .sort()
-      : [];
-    const submissions = files.map((f) => JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'))),
-      submission = submissions.at(-1);
-    const format = o.format || 'json';
-    if (format === 'markdown' || format === 'both')
-      process.stdout.write(
-        markdownSummary(submission, data.meta, files.length ? path.join(dir, files.at(-1)) : ''),
-      );
-    if (format === 'json' || format === 'both')
-      output(
-        o.submission === 'all'
-          ? submissions
-          : submission || {
-              ...data,
-              ...(!o['include-source'] ? { markdown: undefined, document: undefined } : {}),
-            },
-      );
-    return;
-  }
-  if (command === 'watch') {
-    if (!id && !o.all) throw Error('Usage: qsheet watch <id> or --all');
-    await watchSubmissions(id, o, config);
-    return;
-  }
-  if (command === 'archive') {
-    store.archive(id);
-    console.log(`Archived ${id}`);
-    return;
-  }
-  if (command === 'serve') {
-    const base = `http://127.0.0.1:${config.port}`;
-    if (o.status) {
-      try {
-        const r = await fetch(base + '/api/health', {
-          headers: config.token ? { Authorization: `Bearer ${config.token}` } : {},
-          signal: AbortSignal.timeout(1500),
-        });
-        if (!r.ok) throw Error('HTTP ' + r.status);
-        output(await r.json());
-      } catch {
-        console.log('Daemon stopped');
-      }
-      return;
-    }
-    if (o.stop) {
-      const r = await fetch(base + '/api/admin/shutdown', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Qsheet-Request': '1',
-          ...(config.token ? { Authorization: `Bearer ${config.token}` } : {}),
-        },
-        body: '{}',
-      });
-      if (!r.ok) throw Error('Shutdown failed: ' + r.status);
-      console.log('Daemon stopped');
-      return;
-    }
-    if (o.foreground) {
-      const { startDaemon } = await import('./daemon.mjs');
-      await startDaemon(config);
-    } else {
-      await ensureDaemon(config);
-      console.log('qsheet listening on ' + config.publicUrl);
-    }
-    return;
-  }
-  if (command === 'config') {
-    const c = readConfig(config.store);
-    if (id === 'set') {
-      if (!file || p[3] === undefined) throw Error('Usage: qsheet config set <key> <value>');
-      let v;
-      try {
-        v = JSON.parse(p[3]);
-      } catch {
-        v = p[3];
-      }
-      if (file === 'accent') {
-        v = normalizeAccent(v);
-        if (!v)
-          throw Error(
-            'accent must be a hex color such as "#2563eb". To go back to the default: qsheet config unset accent',
-          );
-      }
-      c[file] = v;
-      atomicWrite(path.join(config.store, 'config.json'), JSON.stringify(c, null, 2));
-    } else if (id === 'unset') {
-      delete c[file];
-      atomicWrite(path.join(config.store, 'config.json'), JSON.stringify(c, null, 2));
-    } else if (id === 'get') output(c[file] ?? null);
-    else output(c);
-    return;
-  }
-  if (command === 'doctor') {
-    const d = await doctor(o);
-    console.log(d.lines.join('\n'));
-    if (!d.ok) process.exitCode = 1;
-    return;
-  }
-  if (command === 'render') {
-    if (!id || !o.o) throw Error('Usage: qsheet render <file|-> --static -o <out.html>');
-    const { compileStatic } = await import('./static-compiler.mjs');
-    await compileStatic(input(id), {
-      ...o,
-      output: path.resolve(o.o),
-      assetRoot: path.resolve(o['asset-root'] || (id === '-' ? process.cwd() : path.dirname(id))),
     });
-    console.log(path.resolve(o.o));
+  else console.log(url);
+  if (options.open) openInBrowser(url);
+}
+
+function openInBrowser(url) {
+  const opener = process.platform === 'darwin' ? 'open' : 'xdg-open';
+  spawn(opener, [url], { stdio: 'ignore', detached: true }).unref();
+}
+
+function list({ options, store }) {
+  const status = ['all', 'submitted', 'archived', 'pending'].find((name) => options[name]);
+  const canvases = store.list({ status, session: options.session });
+  if (options.json) {
+    printJSON(canvases);
     return;
   }
-  throw Error('Unknown command: ' + command);
+  for (const { id, currentRev, status: state, title } of canvases)
+    console.log(`${id}\tv${currentRev}\t${state}\t${title}`);
+}
+
+function read({ args: [id], options, store }) {
+  if (!id) throw new Error('Usage: qsheet read <id>');
+  const revision = options.rev === 'latest' ? undefined : options.rev;
+  const canvas = store.get(id, { rev: revision });
+  const responses = store
+    .submissions(id)
+    .filter(({ submissionId }) => !revision || submissionId.startsWith(`v${revision}-`));
+  const latest = responses.at(-1);
+  const format = options.format || 'json';
+  if (format === 'markdown' || format === 'both')
+    process.stdout.write(markdownSummary(latest?.submission, canvas.meta, latest?.path));
+  if (format === 'json' || format === 'both') {
+    if (options.submission === 'all') printJSON(responses.map(({ submission }) => submission));
+    else printJSON(latest?.submission || unansweredCanvas(canvas, options));
+  }
+}
+
+/** What `read` prints before there is a response: the canvas with any draft, without its source unless asked. */
+function unansweredCanvas(canvas, options) {
+  return options['include-source'] ? canvas : { ...canvas, markdown: undefined, document: undefined };
+}
+
+async function watch({ args: [id], options, config }) {
+  if (!id && !options.all) throw new Error('Usage: qsheet watch <id> or --all');
+  await watchSubmissions(id, options, config);
+}
+
+function archive({ args: [id], store }) {
+  store.archive(id);
+  console.log(`Archived ${id}`);
+}
+
+async function render({ args: [file], options }) {
+  if (!file || !options.o) throw new Error('Usage: qsheet render <file|-> --static -o <out.html>');
+  // Not written yet; README.md says so.
+  const { compileStatic } = await import('./static-compiler.mjs');
+  const output = path.resolve(options.o);
+  await compileStatic(readSource(file), { ...options, output, assetRoot: assetRootFor(file, options) });
+  console.log(output);
+}
+
+async function serve({ options, config }) {
+  if (options.status) return printDaemonStatus(config);
+  if (options.stop) return stopDaemon(config);
+  if (options.foreground) {
+    await startDaemon(config);
+    return;
+  }
+  await ensureDaemon(config);
+  console.log(`qsheet listening on ${config.publicUrl}`);
+}
+
+async function printDaemonStatus({ port, token }) {
+  try {
+    const response = await fetch(`${localURL(port)}/api/health`, {
+      headers: authHeaders(token),
+      signal: AbortSignal.timeout(1500),
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    printJSON(await response.json());
+  } catch {
+    console.log('Daemon stopped');
+  }
+}
+
+async function stopDaemon({ port, token }) {
+  const response = await fetch(`${localURL(port)}/api/admin/shutdown`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Qsheet-Request': '1', ...authHeaders(token) },
+    body: '{}',
+  });
+  if (!response.ok) throw new Error(`Shutdown failed: ${response.status}`);
+  console.log('Daemon stopped');
+}
+
+function configure({ args: [action, key, value], config: { store } }) {
+  const saved = readConfig(store);
+  if (action === 'set') {
+    if (!key || value === undefined) throw new Error('Usage: qsheet config set <key> <value>');
+    writeConfig(store, { ...saved, [key]: parseSetting(key, value) });
+  } else if (action === 'unset') {
+    delete saved[key];
+    writeConfig(store, saved);
+  } else if (action === 'get') printJSON(saved[key] ?? null);
+  else printJSON(saved);
+}
+
+/** Settings are JSON, so `4300` and `true` keep their type. Anything that isn't JSON is taken as text. */
+function parseSetting(key, text) {
+  let value;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    value = text;
+  }
+  if (key !== 'accent') return value;
+  const color = normalizeAccent(value);
+  if (!color)
+    throw new Error(
+      'accent must be a hex color such as "#2563eb". To go back to the default: qsheet config unset accent',
+    );
+  return color;
+}
+
+async function runDoctor({ options }) {
+  const { ok, lines } = await doctor(options);
+  console.log(lines.join('\n'));
+  if (!ok) process.exitCode = 1;
 }

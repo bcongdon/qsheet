@@ -1,24 +1,60 @@
-const fmt = (v) => '`' + (typeof v === 'string' ? v : JSON.stringify(v)) + '`';
+// The Markdown version of a response, for agents that would rather read than parse.
+import { schemas } from '../blocks/schemas.mjs';
+
+const code = (value) => '`' + (typeof value === 'string' ? value : JSON.stringify(value)) + '`';
+
+function describeSource(field) {
+  if (field.source === 'user_override') return ` (overrode AI default ${code(field.ai_default)})`;
+  if (field.source === 'ai_default') return field.untouched ? ' (untouched)' : ' (confirmed)';
+  return '';
+}
+
+/** What a block's `summarize` writes with. Lines sort themselves into what the user changed and what they left. */
+function createSummary() {
+  const changed = [];
+  const defaults = [];
+  return {
+    changed,
+    defaults,
+    code,
+    answer(label, field, note) {
+      if (!field) return;
+      const suffix = note ? ` — Note: ${JSON.stringify(note)}` : '';
+      const isDefault = field.source === 'ai_default' && !note;
+      const section = isDefault ? defaults : changed;
+      section.push(`- ${label}: ${code(field.value)}${describeSource(field)}${suffix}`);
+    },
+    note(label, text) {
+      if (text) changed.push(`  - ${label}: ${JSON.stringify(text)}`);
+    },
+  };
+}
+
+function describeAnnotation({ tag, block_id: blockId, quote, comment }) {
+  const quoted = quote ? ` (${JSON.stringify(quote)})` : '';
+  return `- ${code(`[${tag || 'comment'}]`)} ${code(blockId)}${quoted}: ${comment}`;
+}
+
 export function markdownSummary(response, meta = {}, file = '') {
   if (!response) return 'No submission yet.\n';
-  const changed = [],
-    defaults = [];
-  function field(id, answer, note = '') {
-    if (!answer) return;
-    const line = `- ${id}: ${fmt(answer.value)}${answer.source === 'user_override' ? ` (overrode AI default ${fmt(answer.ai_default)})` : answer.source === 'ai_default' ? ` (${answer.untouched ? 'untouched' : 'confirmed'})` : ''}${note ? ` — Note: ${JSON.stringify(note)}` : ''}`;
-    (answer.source === 'ai_default' && !note ? defaults : changed).push(line);
-  }
-  for (const [id, b] of Object.entries(response.blocks || {})) {
-    if (b.type === 'triage')
-      for (const [row, r] of Object.entries(b.rows))
-        field(`${fmt(id)} / ${fmt(row)}`, r.action, r.note?.value);
-    else {
-      field(fmt(id) + (b.layout === 'matrix' ? ' (matrix)' : ''), b, b.other_text || b.overall_note);
-      for (const [key, note] of Object.entries(b.variant_notes || {}))
-        if (note) changed.push(`  - Variant ${fmt(key)}: ${JSON.stringify(note)}`);
-      for (const [key, note] of Object.entries(b.cell_notes || {}))
-        if (note) changed.push(`  - Cell ${fmt(key)}: ${JSON.stringify(note)}`);
-    }
-  }
-  return `<!-- qsheet-response: ${response.canvas_id}@v${response.revision} status=${response.status} -->\n## qsheet Response: ${meta.title || response.canvas_id} (${fmt(response.canvas_id)} v${response.revision})\n\n### Overrides & User Input\n${changed.join('\n') || 'None.'}\n\n### Unchanged AI Defaults\n${defaults.join('\n') || 'None.'}\n\n### Inline Annotations (${response.annotations?.length || 0})\n${(response.annotations || []).map((a) => `- ${fmt('[' + (a.tag || 'comment') + ']')} ${fmt(a.block_id)}${a.quote ? ' (' + JSON.stringify(a.quote) + ')' : ''}: ${a.comment}`).join('\n') || 'None.'}${response.general_note ? '\n\nGeneral note: ' + response.general_note : ''}\n\nFull JSON: ${fmt(file)}\n`;
+  const { canvas_id: id, revision, status, general_note: generalNote } = response;
+  const summary = createSummary();
+  for (const [blockId, answer] of Object.entries(response.blocks || {}))
+    schemas[answer.type].summarize(blockId, answer, summary);
+  const annotations = (response.annotations || []).map(describeAnnotation);
+  const list = (lines) => lines.join('\n') || 'None.';
+  return `<!-- qsheet-response: ${id}@v${revision} status=${status} -->
+## qsheet Response: ${meta.title || id} (${code(id)} v${revision})
+
+### Overrides & User Input
+${list(summary.changed)}
+
+### Unchanged AI Defaults
+${list(summary.defaults)}
+
+### Inline Annotations (${annotations.length})
+${list(annotations)}${generalNote ? `\n\nGeneral note: ${generalNote}` : ''}
+
+Full JSON: ${code(file)}
+`;
 }
