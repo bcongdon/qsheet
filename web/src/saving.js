@@ -8,9 +8,10 @@ export function createSaving(state, wire, { onStatus, onEdit }) {
   const isStatic = state.boot.mode === 'static';
   let timer;
   let lastSave = Promise.resolve();
-  // `editedSinceSubmit` lasts until a submit succeeds; `unsaved` only until the next save starts.
+  // `editedSinceSubmit` lasts until a submit succeeds; edits count as unsaved until the server confirms them.
   let editedSinceSubmit = false;
-  let unsaved = false;
+  let edits = 0;
+  let savedEdits = 0;
 
   function setStatus(text) {
     state.saveStatus = text;
@@ -25,13 +26,16 @@ export function createSaving(state, wire, { onStatus, onEdit }) {
     clearTimeout(timer);
     if (!state.model || state.readonly || state.submission) return;
     const snapshot = structuredClone(state.model);
-    unsaved = false;
+    const editsInSnapshot = edits;
     // Saves run one after another, so an older one can't land on top of a newer one.
     lastSave = lastSave.catch(() => {}).then(() => wire.save(snapshot));
     try {
       await lastSave;
+      savedEdits = Math.max(savedEdits, editsInSnapshot);
       setStatus('Saved');
     } catch (error) {
+      // A newer revision will never accept these answers, so leaving the page shouldn't try again.
+      if (error.status === 409) savedEdits = edits;
       setStatus(error.status === 409 ? 'Revision changed; edits remain in this tab' : error.message);
     }
   }
@@ -40,7 +44,7 @@ export function createSaving(state, wire, { onStatus, onEdit }) {
   function changed() {
     if (state.readonly) return;
     editedSinceSubmit = true;
-    unsaved = true;
+    edits++;
     state.submission = null;
     setStatus('Saving...');
     onEdit();
@@ -59,12 +63,13 @@ export function createSaving(state, wire, { onStatus, onEdit }) {
     editedSinceSubmit = false;
   }
 
-  // Leaving the page must not drop an edit still waiting for its debounced save.
+  // Leaving the page must not drop an edit that is waiting for its debounced save, still being sent, or failed to send.
   window.addEventListener('pagehide', () => {
     clearTimeout(timer);
-    const needsSave = isStatic ? editedSinceSubmit : unsaved && !state.readonly && !state.submission;
+    const needsSave = isStatic
+      ? editedSinceSubmit
+      : edits > savedEdits && !state.readonly && !state.submission;
     if (!needsSave) return;
-    unsaved = false;
     wire.save(state.model, { keepalive: true }).catch(() => {});
   });
 

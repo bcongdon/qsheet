@@ -1,5 +1,5 @@
 import { readSetting, writeSetting } from './settings.js';
-import { sidebarList } from './sidebar-list.js';
+import { createSidebarList } from './sidebar-list.js';
 
 const CLOSED = 'rail-collapsed';
 
@@ -7,7 +7,9 @@ const CLOSED = 'rail-collapsed';
  * The sidebar's visibility and contents. It stays as the user last left it; until they choose, `startsClosed`
  * decides. On narrow screens it covers the page, so there it always starts closed and toggling isn't remembered.
  */
-export function createSidebar({ shell, main, startsClosed }) {
+export function createSidebar({ shell, main, startsClosed, currentId, href }) {
+  const list = createSidebarList({ currentId, href });
+  shell.prepend(list.node);
   const narrow = matchMedia('(max-width:1079px)');
   const remembered = readSetting('sidebar');
   const closed = remembered ? remembered === 'closed' : startsClosed;
@@ -33,10 +35,5 @@ export function createSidebar({ shell, main, startsClosed }) {
     true,
   );
 
-  function showCanvases(canvases, currentId, href) {
-    shell.querySelector('.rail')?.remove();
-    shell.prepend(sidebarList(canvases, currentId, href));
-  }
-
-  return { toggle, coversPage, showCanvases };
+  return { toggle, coversPage, showCanvases: list.show };
 }

@@ -5,7 +5,7 @@ import { applyAccent } from './accent.js';
 import { renderCanvas } from './canvas-page.js';
 import { el } from './dom.js';
 import { createFooter } from './footer.js';
-import { mountInbox } from './inbox.js';
+import { createInbox } from './inbox.js';
 import { applyReviewFlags, createModel } from './model.js';
 import { createPageState, currentPayload, nextPendingCanvas } from './page-state.js';
 import { createPayloadDrawer } from './payload-drawer.js';
@@ -30,7 +30,14 @@ const main = el('main', 'main');
 const workspace = el('div', 'workspace-scroll');
 workspace.id = 'workspace';
 
-const sidebar = createSidebar({ shell, main, startsClosed: !state.model });
+const sidebar = createSidebar({
+  shell,
+  main,
+  startsClosed: !state.model,
+  currentId: boot.meta?.id,
+  href: wire.href,
+});
+const inbox = state.model ? null : createInbox({ href: wire.href });
 const saving = createSaving(state, wire, {
   onStatus: () => footer.update(),
   onEdit: () => drawer.update(),
@@ -85,15 +92,11 @@ async function showCanvas() {
   drawer.update();
 }
 
-function showSidebarCanvases() {
-  sidebar.showCanvases(state.canvases, boot.meta?.id, wire.href);
-}
-
 async function refreshCanvases() {
   state.canvases = await wire.list();
-  showSidebarCanvases();
+  sidebar.showCanvases(state.canvases);
   footer.update();
-  if (!state.model) workspace.replaceChildren(mountInbox(state.canvases, { href: wire.href }));
+  inbox?.show(state.canvases);
 }
 
 function openNextCanvas() {
@@ -110,7 +113,9 @@ function resetAnswers() {
 
 async function onServerEvent({ event, id, rev }) {
   // M4 supplies the explicit merge banner before any new revision is loaded.
-  if (event === 'canvas.updated' && id === boot.meta?.id) saving.setStatus(`Revision v${rev} available`);
+  // The page may have opened on this revision just before its event arrived.
+  if (event === 'canvas.updated' && id === boot.meta?.id && rev > boot.meta.currentRev)
+    saving.setStatus(`Revision v${rev} available`);
   if (!event.startsWith('canvas.')) return;
   try {
     await refreshCanvases();
@@ -118,7 +123,8 @@ async function onServerEvent({ event, id, rev }) {
 }
 
 async function start() {
-  showSidebarCanvases();
+  sidebar.showCanvases(state.canvases);
+  if (inbox) workspace.append(inbox.node);
   wire.events(onServerEvent);
   if (state.model) await showCanvas();
   else await refreshCanvases();

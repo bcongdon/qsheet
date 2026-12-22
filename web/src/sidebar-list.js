@@ -4,20 +4,25 @@ import { button, el } from './dom.js';
 const MARK_ICON =
   '<svg viewBox="0 0 16 16" fill="currentColor"><rect x="2" y="2" width="5" height="12" rx="1"/><rect x="9" y="2" width="5" height="5" rx="1"/><rect x="9" y="9" width="5" height="5" rx="1"/></svg>';
 
-/** The sidebar: the way back to the Inbox, then the canvases. Starts with only the pending ones. */
-export function sidebarList(canvases, currentId, href) {
+/**
+ * The sidebar: the way back to the Inbox, then the canvases. Starts with only the pending ones. Call `show` with each
+ * new list; the chosen tab stays.
+ */
+export function createSidebarList({ currentId, href }) {
+  let canvases = [];
+  let pendingOnly = true;
   const openInbox = () => (location.href = href());
   const rail = el('aside', 'rail');
   rail.id = 'rail';
   rail.setAttribute('aria-label', 'Canvas inbox');
 
   const list = el('nav', 'rail-list');
-  const pendingTab = button(
-    `Pending (${canvases.filter(isPending).length})`,
-    () => show('pending'),
-    'active',
-  );
-  const allTab = button(`All (${canvases.length})`, () => show('all'), '');
+  const choose = (onlyPending) => {
+    pendingOnly = onlyPending;
+    render();
+  };
+  const pendingTab = button('', () => choose(true), 'active');
+  const allTab = button('', () => choose(false), '');
   const tabs = el('div', 'segmented-rail');
   tabs.append(pendingTab, allTab);
 
@@ -25,8 +30,9 @@ export function sidebarList(canvases, currentId, href) {
   filters.append(tabs, button('All canvases', openInbox, 'rail-queue-link'));
   rail.append(head(openInbox), filters, list);
 
-  function show(filter) {
-    const pendingOnly = filter === 'pending';
+  function render() {
+    pendingTab.textContent = `Pending (${canvases.filter(isPending).length})`;
+    allTab.textContent = `All (${canvases.length})`;
     markPressed(pendingTab, pendingOnly);
     markPressed(allTab, !pendingOnly);
     const shown = pendingOnly ? canvases.filter(isPending) : canvases;
@@ -41,8 +47,12 @@ export function sidebarList(canvases, currentId, href) {
       );
   }
 
-  show('pending');
-  return rail;
+  function show(latest) {
+    canvases = latest;
+    render();
+  }
+
+  return { node: rail, show };
 }
 
 function head(openInbox) {

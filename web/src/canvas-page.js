@@ -5,9 +5,12 @@ import { groupFigures, widenLargeFigures } from './figures.js';
 import { renderMarkdown } from './markdown.js';
 import { enhanceRich } from './rich-content.js';
 
+let latestRender = 0;
+
 /** Draws the canvas into `workspace`, replacing what was there. `changed` is called after every edit. */
 export async function renderCanvas(workspace, state, changed) {
   const { boot } = state;
+  const thisRender = ++latestRender;
   for (const view of Object.values(views)) await view.prepare?.(boot);
   const { readonly } = state;
 
@@ -26,7 +29,9 @@ export async function renderCanvas(workspace, state, changed) {
   if (boot.document.frontmatter.allow_general_note !== false && (!readonly || state.model.general_note))
     sheet.append(generalNote(state, changed));
 
-  workspace.append(sheet);
+  // Rendering waits for diagrams and text, so a reset or submit can start another one first. Only the newest shows.
+  if (thisRender !== latestRender) return;
+  workspace.replaceChildren(sheet);
   // Again for the whole sheet, because blocks show text that never went through renderMarkdown.
   await enhanceRich(sheet, boot);
   widenLargeFigures(sheet);

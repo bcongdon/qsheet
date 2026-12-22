@@ -5,8 +5,12 @@ const FILTERS = ['pending', 'all', 'submitted'];
 const capitalize = (word) => word[0].toUpperCase() + word.slice(1);
 const dateFormat = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 
-/** The Inbox page: every canvas, filtered by status, harness and text. */
-export function mountInbox(canvases, { href }) {
+/**
+ * The Inbox page: every canvas, filtered by status, harness and text. Call `show` with each new list; the page keeps
+ * the user's tab, filters and typing, because canvases change while they are using it.
+ */
+export function createInbox({ href }) {
+  let canvases = [];
   let status = 'pending';
   const matchesStatus = (canvas, filter) => filter === 'all' || canvas.status === filter;
 
@@ -15,24 +19,22 @@ export function mountInbox(canvases, { href }) {
   tabs.setAttribute('aria-label', 'Canvas status');
   const tabFor = {};
   for (const filter of FILTERS) {
-    const count = canvases.filter((canvas) => matchesStatus(canvas, filter)).length;
     const choose = () => {
       status = filter;
       render();
     };
-    const tab = button(`${capitalize(filter)} (${count})`, choose, 'inbox-tab');
+    const tab = button('', choose, 'inbox-tab');
     tab.setAttribute('role', 'tab');
     tabFor[filter] = tab;
     tabs.append(tab);
   }
 
-  const harness = harnessSelect(canvases);
+  const harness = el('select', 'select-quiet');
+  harness.setAttribute('aria-label', 'Filter by harness');
   const search = searchInput();
   harness.onchange = render;
   search.oninput = render;
   const filters = el('div', 'inbox-filters-right');
-  // "All harnesses" and one name would be no choice at all.
-  if (harness.options.length > 2) filters.append(harness);
   filters.append(search);
 
   const toolbar = el('div', 'inbox-toolbar');
@@ -42,6 +44,8 @@ export function mountInbox(canvases, { href }) {
 
   function render() {
     for (const [filter, tab] of Object.entries(tabFor)) {
+      const count = canvases.filter((canvas) => matchesStatus(canvas, filter)).length;
+      tab.textContent = `${capitalize(filter)} (${count})`;
       tab.classList.toggle('active', filter === status);
       tab.setAttribute('aria-selected', String(filter === status));
     }
@@ -57,10 +61,24 @@ export function mountInbox(canvases, { href }) {
     if (!shown.length) list.append(el('li', 'inbox-empty', 'No canvases match these filters.'));
   }
 
-  render();
-  const sheet = el('section', 'inbox-sheet');
-  sheet.append(inboxHead(canvases, href), toolbar, list);
-  return sheet;
+  let head = el('div');
+  const node = el('section', 'inbox-sheet');
+  node.append(head, toolbar, list);
+
+  function show(latest) {
+    canvases = latest;
+    const newHead = inboxHead(canvases, href);
+    head.replaceWith(newHead);
+    head = newHead;
+    listHarnesses(harness, canvases);
+    // "All harnesses" and one name would be no choice at all.
+    if (harness.options.length > 2) {
+      if (!harness.isConnected) filters.prepend(harness);
+    } else harness.remove();
+    render();
+  }
+
+  return { node, show };
 }
 
 function inboxHead(canvases, href) {
@@ -74,16 +92,18 @@ function inboxHead(canvases, href) {
   return head;
 }
 
-function harnessSelect(canvases) {
-  const select = el('select', 'select-quiet');
-  select.setAttribute('aria-label', 'Filter by harness');
-  const names = new Set(canvases.map(harnessOf).filter(Boolean));
-  for (const name of ['', ...names]) {
-    const option = el('option', '', name || 'All harnesses');
-    option.value = name;
-    select.append(option);
-  }
-  return select;
+/** Offers every harness in use, keeping the current choice if it is still one of them. */
+function listHarnesses(select, canvases) {
+  const chosen = select.value;
+  const names = ['', ...new Set(canvases.map(harnessOf).filter(Boolean))];
+  select.replaceChildren(
+    ...names.map((name) => {
+      const option = el('option', '', name || 'All harnesses');
+      option.value = name;
+      return option;
+    }),
+  );
+  select.value = names.includes(chosen) ? chosen : '';
 }
 
 function searchInput() {

@@ -53,11 +53,13 @@ function statusText({ boot, model, readonly, submission, saveStatus }) {
   const modified = user_overrides + user_inputs;
   const parts = [saveStatus];
   if (modified) parts.push(`${modified} modified`);
-  if (annotations) parts.push(`${annotations} annotation${annotations === 1 ? '' : 's'}`);
+  if (annotations) parts.push(countAnnotations(annotations));
   return parts.join(' · ');
 }
 
 /** A report asks no questions, so there is nothing to submit but annotations. */
 function reportLabel({ annotations }) {
-  return annotations.length ? `Send ${annotations.length} annotations` : 'Done';
+  return annotations.length ? `Send ${countAnnotations(annotations.length)}` : 'Done';
 }
+
+const countAnnotations = (count) => `${count} annotation${count === 1 ? '' : 's'}`;
