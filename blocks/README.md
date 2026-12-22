@@ -17,26 +17,31 @@ blocks/
 1. Copy the folder closest to what you want. `choice/` is the smallest.
 2. Change `type` in `schema.mjs`. That is the name authors write: `` ```qsheet:<type> ``.
 3. Add one line to `schemas.mjs` and one to `views.js`.
-4. `npm run check`.
+4. `npm run check`. `test/m1-block-schemas.test.mjs` checks every type in `schemas.mjs` against the contract below, starting with yours.
 
 To remove a type, delete its folder and those two lines.
 
 ## `schema.mjs`
 
-The default export is an object. Only `type`, `validate` and `initialAnswer` are required; `core/block.mjs` supplies the rest.
+The default export is `defineBlock({ ... })` from `core/block.mjs`. `type`, `example`, `validate` and `initialAnswer` are required; `defineBlock` supplies the rest, for a block whose answer is one value with an optional `default`. It runs in Node and the browser, so don't import anything from `node:`.
 
 | Member | What it does |
 |---|---|
 | `type` | The name after `qsheet:`. |
+| `example` | The body of a small valid block. Tests use it; so can people reading the file. |
+| `validate(block, check)` | Checks the author's YAML and fills in defaults, changing `block` in place. Report problems with the `check` helpers (`core/check.mjs`), which add the line number and the fix. `id` and true/false flags are already checked. |
+| `initialAnswer(block)` | The answer before the user touches anything. Build fields with `answerField(value, default)` so attribution works. `type` is added for you. |
 | `rawBody` | Optional. The field that receives the text below a `---` line, such as `'default'` for drafts. |
-| `validate(block, check)` | Checks the author's YAML and fills in defaults, changing `block` in place. Report problems with the `check` helpers (`core/check.mjs`), which add the line number and the fix. |
-| `initialAnswer(block)` | The answer before the user touches anything. Build fields with `answerField(value, default)` so attribution works. |
-| `isValidValue(block, value)` | Whether a value is one this block could produce. Used to decide if an old answer survives a revision. |
-| `acceptAnswer(block, answer)` | Checks a submitted answer and returns it with attribution recomputed. Throws `badRequest(...)` if it's malformed. Never trust what the browser says about who chose what. |
-| `carryAnswer({ oldBlock, block, answer, fresh, revision })` | The answer to start a new revision with. |
-| `fields(answer)` | The attributed fields inside an answer. Most blocks have one, the answer itself; triage has two per row. Used for counts and "needs review". |
-| `imageRefs(block)` | Optional. `[{ get, set }]` for each local image, so the store can copy it. |
-| `summarize(id, answer, line)` | Optional. Adds this block's lines to the Markdown summary the agent reads. |
+| `isValidValue(block, value)` | Whether a value is one this block could produce. Used on submitted answers, and to decide if an old one survives a revision. `null` means unanswered and is always valid. By default, any JSON up to 64 KB. `isPick` covers choosing from a list. |
+| `acceptAnswer(block, answer)` | Checks a submitted answer and returns it with attribution recomputed. Throws `badRequest(...)` (`core/errors.mjs`) if it's malformed. Never trust what the browser says about who chose what. |
+| `carryAnswer({ oldBlock, block, answer, fresh, revision })` | The answer to start a new revision with. `fresh` is its initial answer and `revision` the one `answer` is from. Use `carryField` for each field. |
+| `signedParts(block)` | `[{ part, content }]` for parts that are reviewed one by one. Each `part` gets a `sig` computed from `content`, for `carryAnswer` to compare. The block itself always has one. |
+| `fields(answer)` | The attributed fields inside an answer, for counting. Most blocks have one, the answer itself; triage has two per row. |
+| `reviewedParts(answer)` | `{ [part id]: field }` when parts are flagged "needs review" one by one, as triage rows are. `null`, the default, when the whole answer is. |
+| `imageRefs(block)` | `[{ get, set }]` for each image, so the store can copy local ones and point the block at the copies. |
+| `summarize(id, answer, summary)` | Adds this block's lines to the Markdown summary the agent reads: `summary.answer(label, field, note)`, `summary.note(label, text)`, and `summary.code(value)` for a value in backticks. |
+
+An unchanged question must keep its signature, or people are asked to check answers that are fine. Fields you add in `validate` are part of it; `default` and `rationale` are not.
 
 ## `view.js`
 
