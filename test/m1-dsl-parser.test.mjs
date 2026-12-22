@@ -174,11 +174,15 @@ test('fences written under the earlier galley: name parse the same', () => {
   assert.deepEqual(parseDocument(page.replace('qsheet:', 'galley:')).blocks, blocks);
 });
 
-test('every page shown in the README and the agent skill is valid', () => {
-  const pages = ['README.md', 'skills/qsheet/SKILL.md'].flatMap((file) => {
-    const text = fs.readFileSync(new URL('../' + file, import.meta.url), 'utf8');
-    return [...text.matchAll(/^````markdown\n([\s\S]*?)^````$/gm)].map((match) => match[1]);
-  });
-  assert.ok(pages.length >= 5);
+test('every page shown in the README, the agent skill and docs/ is valid', () => {
+  const root = new URL('../', import.meta.url);
+  const docs = fs.readdirSync(new URL('docs/', root)).filter((name) => name.endsWith('.md'));
+  const pages = ['README.md', 'skills/qsheet/SKILL.md', ...docs.map((name) => 'docs/' + name)].flatMap(
+    (file) => {
+      const text = fs.readFileSync(new URL(file, root), 'utf8');
+      return [...text.matchAll(/^````markdown\n([\s\S]*?)^````$/gm)].map((match) => match[1]);
+    },
+  );
+  assert.ok(pages.length >= 12);
   for (const page of pages) assert.ok(parseDocument(page).blocks.length > 0);
 });
