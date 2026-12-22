@@ -1,6 +1,115 @@
-import { el, button, inputFocus } from './dom.js';
-const tagLabel = (value) => (value ? value[0].toUpperCase() + value.slice(1) : '');
-const plusIcon = () => {
+// Comments on the agent's prose: a list under each passage, a composer, and a button over selected text.
+import { el, button } from './dom.js';
+import { notAShortcut, textField } from './answer-ui.js';
+
+const TAGS = ['change', 'question', 'nit', 'approve'];
+const tagLabel = (tag) => (tag ? tag[0].toUpperCase() + tag.slice(1) : '');
+
+/**
+ * Wraps one passage of prose so it can be annotated. `annotations` is the whole canvas's live list;
+ * this shows and adds only those for `segment`.
+ */
+export function mountAnnotations(segment, proseElement, annotations, ctx) {
+  const wrap = el('div', 'prose-block ks-prose-block');
+  wrap.dataset.blockId = segment.block_id;
+  wrap.tabIndex = 0;
+  const list = el('div', 'annot-list');
+  const addButton = drawAddButton(segment, () => compose(''));
+  const popover = createSelectionPopover(compose);
+  let composer = null;
+
+  wrap.append(proseElement);
+  if (!ctx.readonly) wrap.append(addButton);
+  wrap.append(list, popover.node);
+  wrap.addEventListener('mouseup', onMouseUp);
+  document.addEventListener('keydown', onKeydown);
+  drawList();
+  return wrap;
+
+  function drawList() {
+    const own = annotations.filter((annotation) => annotation.block_id === segment.block_id);
+    list.replaceChildren(...own.map((annotation) => drawCard(annotation, ctx, () => resolve(annotation))));
+  }
+
+  function resolve(annotation) {
+    annotations.splice(annotations.indexOf(annotation), 1);
+    drawList();
+    ctx.changed();
+    addButton.focus();
+  }
+
+  /** Opens the composer, or returns to the one already open: a half-written comment is never replaced. */
+  function compose(quote) {
+    if (ctx.readonly) return;
+    if (!composer) {
+      composer = createComposer({ quote, onSave: add, onClose: closeComposer });
+      wrap.classList.add('has-composer');
+      wrap.append(composer.node);
+    }
+    composer.input.focus();
+  }
+
+  function closeComposer() {
+    composer?.node.remove();
+    composer = null;
+    wrap.classList.remove('has-composer');
+    addButton.focus();
+  }
+
+  function add({ quote, tag, comment }) {
+    annotations.push({
+      id: 'a_' + crypto.randomUUID(),
+      block_id: segment.block_id,
+      heading_path: segment.heading_path || [],
+      ...(quote ? { quote } : {}),
+      tag,
+      comment,
+    });
+    closeComposer();
+    drawList();
+    ctx.changed();
+  }
+
+  function onMouseUp(event) {
+    if (ctx.readonly || event.target.closest('.annot-composer,.annot-card,.sel-popover')) return;
+    const selection = window.getSelection();
+    const isWithinProse =
+      selection &&
+      !selection.isCollapsed &&
+      proseElement.contains(selection.anchorNode) &&
+      proseElement.contains(selection.focusNode);
+    if (isWithinProse) popover.open(selection);
+    else popover.close();
+  }
+
+  function onKeydown(event) {
+    // Views have no unmount, so the listener removes itself once the page has replaced this passage.
+    if (!wrap.isConnected) {
+      document.removeEventListener('keydown', onKeydown);
+      return;
+    }
+    if (notAShortcut(event)) return;
+    if (event.key === 'Escape') popover.close();
+    if (event.key.toLowerCase() !== 'm') return;
+    const selection = window.getSelection();
+    const hasSelection = selection && !selection.isCollapsed && proseElement.contains(selection.anchorNode);
+    if (!hasSelection && !wrap.contains(document.activeElement)) return;
+    event.preventDefault();
+    compose(hasSelection ? selection.toString() : '');
+    popover.close();
+  }
+}
+
+/** The + in the margin. */
+function drawAddButton(segment, onClick) {
+  const addButton = button('', onClick, 'annot-margin-btn');
+  addButton.append(plusIcon());
+  addButton.title = 'Annotate (M)';
+  addButton.setAttribute('aria-label', `Annotate ${segment.block_id}`);
+  return addButton;
+}
+
+function plusIcon() {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('viewBox', '0 0 10 10');
   svg.setAttribute('aria-hidden', 'true');
@@ -8,215 +117,152 @@ const plusIcon = () => {
   path.setAttribute('d', 'M5 1.5v7M1.5 5h7');
   svg.append(path);
   return svg;
-};
-export function mountAnnotations(segment, proseElement, annotations, ctx) {
-  const wrap = el('div', 'prose-block ks-prose-block');
-  wrap.dataset.blockId = segment.block_id;
-  wrap.tabIndex = 0;
-  wrap.append(proseElement);
-  const list = el('div', 'annot-list'),
-    plus = button('', () => compose(''), 'annot-margin-btn');
-  plus.append(plusIcon());
-  plus.title = 'Annotate (M)';
-  plus.setAttribute('aria-label', `Annotate ${segment.block_id}`);
-  const popover = button(
+}
+
+/** The "Annotate" button that floats above selected text. */
+function createSelectionPopover(onAnnotate) {
+  // Kept from when the popover opened: clicking it may clear the selection.
+  let quote = '';
+  const close = () => node.classList.remove('open');
+  const node = button(
     '',
     () => {
-      popover.classList.remove('open');
-      compose(pendingQuote);
+      close();
+      onAnnotate(quote);
     },
     'sel-popover',
   );
-  popover.append(el('span', '', 'Annotate'), el('kbd', '', 'M'));
-  popover.setAttribute('aria-label', 'Annotate selected text');
-  let pendingQuote = '',
-    composer;
-  const draw = () => {
-    list.replaceChildren();
-    for (const annotation of annotations.filter((a) => a.block_id === segment.block_id)) {
-      const card = el('div', 'annot-card'),
-        top = el('div', 'annot-card-top'),
-        meta = el('div', 'annot-meta');
-      if (annotation.tag) meta.append(el('span', 'annot-kind', tagLabel(annotation.tag)));
-      if (annotation.quote) meta.append(el('span', 'annot-quote', annotation.quote));
-      if (annotation.needs_review)
-        meta.append(
-          el(
-            'span',
-            '',
-            `Text edited in v${annotation.edited_in_revision || ctx.boot.rev || ctx.boot.meta?.currentRev}`,
-          ),
-        );
-      const actions = el('div', 'annot-card-actions'),
-        body = el('div', 'annot-body', annotation.comment);
-      const edit = button(
-        'Edit',
-        () => {
-          const input = el('input', 'note-input');
-          input.value = annotation.comment;
-          input.setAttribute('aria-label', 'Edit annotation');
-          body.replaceChildren(input);
-          input.focus();
-          const save = () => {
-            annotation.comment = input.value;
-            body.textContent = input.value;
-            ctx.changed();
-          };
-          input.addEventListener('keydown', (e) => {
-            if (e.isComposing) return;
-            if (e.key === 'Enter') {
-              e.preventDefault();
-              e.stopPropagation();
-              save();
-              edit.focus();
-            }
-            if (e.key === 'Escape') {
-              e.preventDefault();
-              e.stopPropagation();
-              body.textContent = annotation.comment;
-              edit.focus();
-            }
-          });
-          input.addEventListener('blur', () => {
-            if (input.isConnected) save();
-          });
-        },
-        'annot-action-btn',
-      );
-      edit.disabled = !!ctx.readonly;
-      const resolve = button(
-        'Resolve',
-        () => {
-          annotations.splice(annotations.indexOf(annotation), 1);
-          draw();
-          ctx.changed();
-          plus.focus();
-        },
-        'annot-action-btn',
-      );
-      resolve.disabled = !!ctx.readonly;
-      actions.append(edit, resolve);
-      top.append(meta, actions);
-      card.append(top, body);
-      list.append(card);
-    }
-  };
-  function compose(quote) {
-    if (ctx.readonly) return;
-    if (composer) {
-      composer.querySelector('input').focus();
-      return;
-    }
-    composer = el('div', 'annot-composer');
-    wrap.classList.add('has-composer');
-    const top = el('div', 'annot-composer-top'),
-      tags = el('div', 'annot-type-seg');
-    tags.setAttribute('role', 'radiogroup');
-    tags.setAttribute('aria-label', 'Annotation intent');
-    let tag = 'change';
-    for (const value of ['change', 'question', 'nit', 'approve']) {
-      const b = button(
-        tagLabel(value),
-        () => {
-          tag = value;
-          for (const node of tags.children) {
-            node.classList.toggle('active', node === b);
-            node.setAttribute('aria-checked', String(node === b));
-          }
-        },
-        value === tag ? 'active' : '',
-      );
-      b.setAttribute('role', 'radio');
-      b.setAttribute('aria-checked', String(value === tag));
-      tags.append(b);
-    }
-    top.append(tags);
-    if (quote) top.append(el('span', 'annot-quote', quote));
-    const row = el('div', 'annot-composer-row'),
-      input = el('input', 'note-input');
-    input.type = 'text';
-    input.placeholder = 'Add annotation...';
-    input.setAttribute('aria-label', 'Annotation comment');
-    const close = () => {
-      composer?.remove();
-      composer = null;
-      wrap.classList.remove('has-composer');
-      plus.focus();
-    };
-    const save = () => {
-      if (!input.value.trim()) {
-        input.focus();
-        return;
-      }
-      annotations.push({
-        id: 'a_' + crypto.randomUUID(),
-        block_id: segment.block_id,
-        heading_path: segment.heading_path || [],
-        ...(quote ? { quote } : {}),
-        tag,
-        comment: input.value,
-      });
-      close();
-      draw();
-      ctx.changed();
-    };
-    row.append(input, button('Save', save, 'btn btn-primary'), button('Cancel', close, 'btn btn-quiet'));
-    composer.append(top, row);
-    wrap.append(composer);
-    input.focus();
-    // Anywhere in the composer, ⌘↵ saves this annotation; it must not reach the page and submit the whole review.
-    composer.addEventListener('keydown', (event) => {
-      if (event.isComposing) return;
-      if (event.key === 'Enter' && (event.target === input || event.metaKey || event.ctrlKey)) {
-        event.preventDefault();
-        event.stopPropagation();
-        save();
-      }
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        event.stopPropagation();
-        close();
-      }
-    });
-  }
-  wrap.addEventListener('mouseup', (event) => {
-    if (ctx.readonly || event.target.closest('.annot-composer,.annot-card,.sel-popover')) return;
-    const selection = window.getSelection();
-    if (
-      !selection ||
-      selection.isCollapsed ||
-      !proseElement.contains(selection.anchorNode) ||
-      !proseElement.contains(selection.focusNode)
-    ) {
-      popover.classList.remove('open');
-      return;
-    }
-    pendingQuote = selection.toString();
+  node.append(el('span', '', 'Annotate'), el('kbd', '', 'M'));
+  node.setAttribute('aria-label', 'Annotate selected text');
+
+  function open(selection) {
+    quote = selection.toString();
     const rect = selection.getRangeAt(0).getBoundingClientRect();
-    popover.style.left = Math.max(8, Math.min(innerWidth - 150, rect.left + rect.width / 2 - 50)) + 'px';
-    popover.style.top = Math.max(8, rect.top - 36) + 'px';
-    popover.classList.add('open');
-  });
-  const onKey = (event) => {
-    if (!wrap.isConnected) {
-      document.removeEventListener('keydown', onKey);
-      return;
-    }
-    if (inputFocus(event.target) || event.metaKey || event.ctrlKey || event.altKey) return;
-    if (event.key === 'Escape') popover.classList.remove('open');
-    if (event.key.toLowerCase() === 'm') {
-      const selection = window.getSelection(),
-        inside = selection && !selection.isCollapsed && proseElement.contains(selection.anchorNode);
-      if (inside || wrap.contains(document.activeElement)) {
-        event.preventDefault();
-        compose(inside ? selection.toString() : '');
-        popover.classList.remove('open');
-      }
-    }
+    const centred = rect.left + rect.width / 2 - 50;
+    node.style.left = Math.max(8, Math.min(innerWidth - 150, centred)) + 'px';
+    node.style.top = Math.max(8, rect.top - 36) + 'px';
+    node.classList.add('open');
+  }
+  return { node, open, close };
+}
+
+/** One saved annotation, with its Edit and Resolve buttons. */
+function drawCard(annotation, ctx, onResolve) {
+  const meta = el('div', 'annot-meta');
+  if (annotation.tag) meta.append(el('span', 'annot-kind', tagLabel(annotation.tag)));
+  if (annotation.quote) meta.append(el('span', 'annot-quote', annotation.quote));
+  if (annotation.needs_review) {
+    const revision = annotation.edited_in_revision || ctx.boot.rev || ctx.boot.meta?.currentRev;
+    meta.append(el('span', '', `Text edited in v${revision}`));
+  }
+
+  const body = el('div', 'annot-body', annotation.comment);
+  const editButton = button(
+    'Edit',
+    () => editComment(annotation, body, { onSave: ctx.changed, onDone: () => editButton.focus() }),
+    'annot-action-btn',
+  );
+  const resolveButton = button('Resolve', onResolve, 'annot-action-btn');
+  editButton.disabled = !!ctx.readonly;
+  resolveButton.disabled = !!ctx.readonly;
+  const actions = el('div', 'annot-card-actions');
+  actions.append(editButton, resolveButton);
+
+  const top = el('div', 'annot-card-top');
+  top.append(meta, actions);
+  const card = el('div', 'annot-card');
+  card.append(top, body);
+  return card;
+}
+
+/** Swaps the comment for a field. Enter or leaving the field saves; Escape puts the old text back. */
+function editComment(annotation, body, { onSave, onDone }) {
+  const input = el('input', 'note-input');
+  input.value = annotation.comment;
+  input.setAttribute('aria-label', 'Edit annotation');
+  body.replaceChildren(input);
+  input.focus();
+
+  const save = () => {
+    annotation.comment = input.value;
+    body.textContent = input.value;
+    onSave();
   };
-  document.addEventListener('keydown', onKey);
-  if (!ctx.readonly) wrap.append(plus);
-  wrap.append(list, popover);
-  draw();
-  return wrap;
+  input.addEventListener('keydown', (event) => {
+    if (event.isComposing || !['Enter', 'Escape'].includes(event.key)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.key === 'Enter') save();
+    else body.textContent = annotation.comment;
+    onDone();
+  });
+  // Saving or cancelling removes the field, which can also blur it; only a field still on the page needs saving.
+  input.addEventListener('blur', () => {
+    if (input.isConnected) save();
+  });
+}
+
+/** The form for a new annotation: its intent, the quoted text if any, and the comment. */
+function createComposer({ quote, onSave, onClose }) {
+  const tagPicker = createTagPicker();
+  const top = el('div', 'annot-composer-top');
+  top.append(tagPicker.node);
+  if (quote) top.append(el('span', 'annot-quote', quote));
+
+  const input = textField('note-input', { label: 'Annotation comment', placeholder: 'Add annotation...' });
+  const row = el('div', 'annot-composer-row');
+  row.append(
+    input,
+    button('Save', save, 'btn btn-primary'),
+    button('Cancel', () => onClose(), 'btn btn-quiet'),
+  );
+
+  const node = el('div', 'annot-composer');
+  node.append(top, row);
+  // Anywhere in the composer, ⌘↵ saves this annotation; it must not reach the page and submit the whole review.
+  node.addEventListener('keydown', (event) => {
+    if (event.isComposing) return;
+    const saves = event.key === 'Enter' && (event.target === input || event.metaKey || event.ctrlKey);
+    if (!saves && event.key !== 'Escape') return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (saves) save();
+    else onClose();
+  });
+
+  function save() {
+    if (input.value.trim()) onSave({ quote, tag: tagPicker.selected(), comment: input.value });
+    else input.focus();
+  }
+  return { node, input };
+}
+
+function createTagPicker() {
+  let selected = TAGS[0];
+  const node = el('div', 'annot-type-seg');
+  node.setAttribute('role', 'radiogroup');
+  node.setAttribute('aria-label', 'Annotation intent');
+  const buttons = TAGS.map((tag) => {
+    const tagButton = button(
+      tagLabel(tag),
+      () => {
+        selected = tag;
+        sync();
+      },
+      '',
+    );
+    tagButton.setAttribute('role', 'radio');
+    return tagButton;
+  });
+  node.append(...buttons);
+
+  function sync() {
+    for (const [index, tagButton] of buttons.entries()) {
+      const isSelected = TAGS[index] === selected;
+      tagButton.classList.toggle('active', isSelected);
+      tagButton.setAttribute('aria-checked', String(isSelected));
+    }
+  }
+  sync();
+  return { node, selected: () => selected };
 }
