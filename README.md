@@ -4,7 +4,7 @@
 
 <h1 align="center">qsheet</h1>
 
-<p align="center"><b>A decision canvas for agents.</b><br>Say it "cue sheet".</p>
+<p align="center"><b>A decision canvas for agents.</b></p>
 
 Paste this into your agent:
 
@@ -21,13 +21,13 @@ Read https://raw.githubusercontent.com/bcongdon/qsheet/main/skills/qsheet/SKILL.
 
 ## What you get
 
-- **Answers, not a transcript.** The agent reads back exactly what you picked, what you changed from its suggestion, and what you left alone, along with your notes.
-- **Suggestions you can tell apart from your own picks.** The agent's stay gray and yours are filled in with color, so you can see at a glance what you've actually decided.
-- **Blocks for the usual decisions.** Triage a list, answer a question, edit a draft, or compare screenshots side by side. There's a sandboxed HTML block for anything else.
-- **Notes anywhere.** Select any sentence and mark it as a change, a question, a nit or an approval.
-- **Revisions that keep your answers.** When the agent updates the page, your answers stay. Questions that changed are flagged.
-- **An inbox.** Several agents can wait on you at once. Submit one page and go straight to the next.
-- **Local, with nothing to install.** It's plain files and a server on `127.0.0.1`, with no account, no telemetry and no npm dependencies at runtime.
+- Triage a list, answer a question, edit a draft or compare screenshots. If none of those fit, the agent can write its own HTML widget, which runs in a sandbox.
+- The agent's suggestions are gray and your picks are in color.
+- Select any sentence to comment on it.
+- The agent reads back what you picked, which suggestions you changed, which you left alone, and your notes.
+- When the agent updates a page, your answers carry over and the questions that changed are marked.
+- Pages from all your agents wait in one inbox.
+- It runs on your machine, as plain files and a server on `127.0.0.1`. There's no account, no telemetry and nothing to `npm install`.
 
 ## Quickstart
 
@@ -131,9 +131,9 @@ Fork https://github.com/bcongdon/qsheet and read AGENTS.md and blocks/README.md.
 
 You need pnpm for the build tools: run `./scripts/setup.sh` once, then `npm run check` for lint, build and tests. The browser tests need Chrome. The UI is tested with [tear](https://github.com/anomalyco/tear), whose README this one borrows from.
 
-## Status
+## Take the idea
 
-This is an early release. Creating, answering, revising and reading pages all work. Still to come: a standalone HTML version of a page, and a prompt to load a new revision while you have the page open (reload for now).
+This is a pattern I've found useful. Feel free to fork it, remix it, or just take the idea and build your own.
 
 ## License
 
