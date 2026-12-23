@@ -1,16 +1,24 @@
 // Above the grid: the question, the view controls and, for a matrix, a line of keyboard hints.
 import { el, button } from '../../web/src/dom.ts';
+import type { Density } from './schema.ts';
+import type { Gallery } from './view.ts';
 
-export const DENSITIES = ['compact', 'medium', 'large'];
+export interface Toolbar {
+  node: HTMLElement;
+  /** Brings the buttons in line with the state. */
+  sync(): void;
+}
 
-const capitalize = (text) => text[0].toUpperCase() + text.slice(1);
+export const DENSITIES: Density[] = ['compact', 'medium', 'large'];
 
-export function withKey(node, key) {
+const capitalize = (text: string) => text[0].toUpperCase() + text.slice(1);
+
+export function withKey<Node extends Element>(node: Node, key: string): Node {
   node.append(el('kbd', '', key));
   return node;
 }
 
-export function createToolbar(gallery) {
+export function createToolbar(gallery: Gallery): Toolbar {
   const { block, state } = gallery;
   const densityButtons = DENSITIES.map((density) => {
     const node = button(capitalize(density), () => gallery.setDensity(density), '');
@@ -58,8 +66,8 @@ export function createToolbar(gallery) {
 }
 
 /** Lists only the shortcuts that work here: a read-only canvas can't be picked from or noted. */
-export function drawKeyHints({ notesAllowed, ctx }) {
-  const hints = [
+export function drawKeyHints({ notesAllowed, ctx }: Pick<Gallery, 'notesAllowed' | 'ctx'>) {
+  const hints: [string[], string][] = [
     [['←', '→'], 'variant'],
     [['↑', '↓'], 'screen'],
     [['Space'], 'zoom'],

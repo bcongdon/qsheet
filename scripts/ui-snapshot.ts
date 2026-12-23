@@ -12,6 +12,16 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { chromium } from '../web/node_modules/playwright-core/index.mjs';
+import type { Locator } from '../web/node_modules/playwright-core/index.mjs';
+import type * as storeModule from '../cli/store.ts';
+import type * as daemonModule from '../cli/daemon.ts';
+import type { Store } from '../cli/store.ts';
+import { portOf } from '../test/port-of.ts';
+
+/** Each element's box and styles, by the element's name. */
+type Elements = Record<string, Record<string, string>>;
+/** Every state recorded, by its label. */
+type Snapshot = Record<string, Elements>;
 
 const here = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const EXAMPLES = ['pr-triage', 'kitchen-sink', 'every-state', 'triage-layouts', 'matrix-32', 'rfc-report'];
@@ -29,7 +39,7 @@ const STYLES =
   transform vertical-align visibility white-space z-index`.split(/\s+/);
 
 /** A canvas ID seeds the blind order and appears in asset paths, so every run needs the same ones. */
-function fixId(store, id, fixed) {
+function fixId(store: Store, id: string, fixed: string) {
   const from = store.dir(id),
     to = path.join(path.dirname(from), fixed);
   fs.renameSync(from, to);
@@ -48,10 +58,10 @@ function fixId(store, id, fixed) {
 }
 
 /** Runs in the page. */
-function readElements({ styles, only }) {
-  const elements = {},
-    seen = new Map();
-  const name = (node) => {
+function readElements({ styles, only }: { styles: string[]; only?: string }): Elements {
+  const elements: Elements = {},
+    seen = new Map<string, number>();
+  const name = (node: Element): string => {
     const own =
       node.tagName.toLowerCase() +
       [...node.classList]
@@ -68,8 +78,8 @@ function readElements({ styles, only }) {
     name.cache.set(node, full);
     return full;
   };
-  name.cache = new Map();
-  const read = (node, pseudo) => {
+  name.cache = new Map<Element, string>();
+  const read = (node: Element, pseudo?: string) => {
     const s = getComputedStyle(node, pseudo);
     return Object.fromEntries(styles.map((p) => [p, s.getPropertyValue(p)]));
   };
@@ -79,13 +89,17 @@ function readElements({ styles, only }) {
     if (node.closest('svg') && node.tagName !== 'svg' && !node.closest('.graphviz')) continue; // Mermaid numbers its own ids
     if (node.closest('.katex') && !node.matches('.katex')) continue;
     const r = node.getBoundingClientRect(),
-      entry = {
+      entry: Record<string, string> = {
         box: [r.left, r.top, r.width, r.height].map((v) => Math.round(v * 2) / 2).join(' '),
         ...read(node),
       };
     for (const pseudo of ['::before', '::after', '::placeholder']) {
       const p = read(node, pseudo);
-      if (pseudo === '::placeholder' ? node.placeholder : p.content !== 'none' && p.content !== 'normal')
+      if (
+        pseudo === '::placeholder'
+          ? (node as HTMLInputElement).placeholder
+          : p.content !== 'none' && p.content !== 'normal'
+      )
         for (const [k, v] of Object.entries(p)) entry[pseudo + ' ' + k] = v;
     }
     elements[full] = entry;
@@ -93,24 +107,27 @@ function readElements({ styles, only }) {
   return elements;
 }
 
-async function capture(out, root) {
+async function capture(out: string, root: string) {
   // Checkouts from before the move to TypeScript have .mjs files.
-  const load = (name) => {
+  const load = <Module>(name: string) => {
     const file = path.join(root, name);
-    return import(pathToFileURL(fs.existsSync(`${file}.ts`) ? `${file}.ts` : `${file}.mjs`).href);
+    // Which checkout it comes from is only known now, so the module's type is the caller's to name.
+    return import(
+      pathToFileURL(fs.existsSync(`${file}.ts`) ? `${file}.ts` : `${file}.mjs`).href
+    ) as Promise<Module>;
   };
-  const { Store } = await load('cli/store'),
-    { startDaemon } = await load('cli/daemon');
+  const { Store } = await load<typeof storeModule>('cli/store'),
+    { startDaemon } = await load<typeof daemonModule>('cli/daemon');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qsheet-snapshot-')),
     store = new Store(dir),
-    ids = {};
+    ids: Record<string, string> = {};
   for (const [i, name] of EXAMPLES.entries()) {
     const file = path.join(here, 'examples', name + '.md'),
       made = store.create(fs.readFileSync(file, 'utf8'), { sourcePath: file });
     ids[name] = fixId(store, made.meta.id, 'g_' + 'abcdefgh'[i].repeat(16));
   }
   const server = await startDaemon({ store, port: 0 }),
-    base = 'http://127.0.0.1:' + server.address().port;
+    base = 'http://127.0.0.1:' + portOf(server);
   const browser = await chromium.launch({
     executablePath: process.env.CHROME_PATH || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
     headless: true,
@@ -134,8 +151,8 @@ async function capture(out, root) {
       document.head.append(style);
     });
   });
-  const shots = {},
-    problems = [];
+  const shots: Snapshot = {},
+    problems: string[] = [];
   page.on('pageerror', (e) => problems.push(e.message));
   let theme = 'light',
     width = 1440;
@@ -156,25 +173,25 @@ async function capture(out, root) {
     );
     await page.waitForTimeout(250);
   };
-  const go = async (where) => {
+  const go = async (where: string) => {
     await page.goto(base + where);
     await settle();
   };
-  const shot = async (label, only) => {
+  const shot = async (label: string, only?: string) => {
     shots[`${label} | ${theme} | ${width}`] = await page.evaluate(readElements, { styles: STYLES, only });
   };
-  const click = async (locator) => {
+  const click = async (locator: Locator) => {
     if ((await locator.count()) && (await locator.first().isVisible())) {
       await locator.first().click();
       return true;
     }
     return false;
   };
-  const setTheme = async (next) => {
+  const setTheme = async (next: string) => {
     theme = next;
     await page.evaluate((t) => localStorage.setItem('qsheet:theme', t), next);
   };
-  const resize = async (next) => {
+  const resize = async (next: number) => {
     width = next;
     await page.setViewportSize({ width: next, height: 960 });
   };
@@ -200,7 +217,7 @@ async function capture(out, root) {
       const kinds = await page.evaluate(() => {
         const seen = new Set(),
           list = [];
-        for (const node of document.querySelectorAll(
+        for (const node of document.querySelectorAll<HTMLButtonElement>(
           'button,a,input,textarea,select,summary,[tabindex],.triage-row,.prose-block',
         )) {
           const kind =
@@ -228,7 +245,7 @@ async function capture(out, root) {
     }
   }
   // Drive the pages into their other states once, then record each in both themes.
-  const both = async (label, prepare = async () => {}, open) => {
+  const both = async (label: string, prepare = async () => {}, open?: string) => {
     for (const t of ['light', 'dark']) {
       await setTheme(t);
       if (open) await go(open);
@@ -370,11 +387,11 @@ async function capture(out, root) {
   }
 }
 
-function compare(before, after) {
-  const a = JSON.parse(fs.readFileSync(before)),
-    b = JSON.parse(fs.readFileSync(after)),
-    groups = new Map();
-  const note = (what, where) => groups.set(what, [...(groups.get(what) || []), where]);
+function compare(before: string, after: string) {
+  const a = JSON.parse(fs.readFileSync(before, 'utf8')) as Snapshot,
+    b = JSON.parse(fs.readFileSync(after, 'utf8')) as Snapshot,
+    groups = new Map<string, string[]>();
+  const note = (what: string, where: string) => groups.set(what, [...(groups.get(what) || []), where]);
   for (const state of new Set([...Object.keys(a), ...Object.keys(b)])) {
     if (!a[state] || !b[state]) {
       note(a[state] ? 'state missing' : 'state added', state);

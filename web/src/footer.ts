@@ -1,12 +1,25 @@
+import type { CanvasBoot } from '../../core/types.ts';
 import { button, el, withKeys } from './dom.ts';
 import { stats } from './model.ts';
-import { nextPendingCanvas } from './page-state.ts';
+import { hasCanvas, nextPendingCanvas } from './page-state.ts';
+import type { CanvasState, Model, PageState } from './types.ts';
 
 const ROUTINE = ['Saved', 'Saving...'];
 
+interface FooterHandlers {
+  onReset(): void;
+  onReopen(): void;
+  onDismiss(): void;
+  onSubmit(): void;
+  onNext(): void;
+  onLoadRevision(): void;
+}
+
 /** The bar at the bottom of a canvas: what state the answers are in, and what the user can do with them. */
-export function createFooter(state, { onReset, onReopen, onDismiss, onSubmit, onNext, onLoadRevision }) {
-  const { boot } = state;
+export function createFooter(
+  state: PageState,
+  { onReset, onReopen, onDismiss, onSubmit, onNext, onLoadRevision }: FooterHandlers,
+) {
   const status = el('span', 'footer-status');
   // Read out by screen readers. Every edit saves, so only what isn't routine goes in here.
   const announcement = el('span', 'sr-only');
@@ -35,8 +48,8 @@ export function createFooter(state, { onReset, onReopen, onDismiss, onSubmit, on
 
   /** Redraws from the page state; safe to call at any time. */
   function update() {
-    if (!state.model) return;
-    const { readonly, newRevision } = state;
+    if (!hasCanvas(state)) return;
+    const { boot, readonly, newRevision } = state;
     const next = nextPendingCanvas(state);
     status.textContent = statusText(state);
     const isRoutine = !newRevision && (readonly || ROUTINE.includes(state.saveStatus));
@@ -47,7 +60,8 @@ export function createFooter(state, { onReset, onReopen, onDismiss, onSubmit, on
     dismissButton.hidden = readonly || !!newRevision;
     submitButton.hidden = !!next || !!newRevision;
     submitButton.disabled = readonly || state.submitting;
-    if (boot.meta.mode === 'report') submitButton.firstChild.textContent = reportLabel(state.model);
+    if (boot.meta.mode === 'report' && submitButton.firstChild)
+      submitButton.firstChild.textContent = reportLabel(state.model);
     nextButton.hidden = !next || !!newRevision;
     nextButton.title = next ? next.title : '';
     loadButton.hidden = !newRevision;
@@ -57,9 +71,9 @@ export function createFooter(state, { onReset, onReopen, onDismiss, onSubmit, on
   return { node, update };
 }
 
-const isDismissed = (boot) => boot.meta.status === 'cancelled';
+const isDismissed = (boot: CanvasBoot) => boot.meta.status === 'cancelled';
 
-function statusText({ boot, model, readonly, submission, saveStatus, newRevision }) {
+function statusText({ boot, model, readonly, submission, saveStatus, newRevision }: CanvasState) {
   if (newRevision) return `v${newRevision} is ready. Your answers carry over`;
   if (isDismissed(boot)) return 'Dismissed';
   if (readonly) return 'Read-only';
@@ -73,8 +87,8 @@ function statusText({ boot, model, readonly, submission, saveStatus, newRevision
 }
 
 /** A report asks no questions, so there is nothing to submit but annotations. */
-function reportLabel({ annotations }) {
+function reportLabel({ annotations }: Model) {
   return annotations.length ? `Send ${countAnnotations(annotations.length)}` : 'Done';
 }
 
-const countAnnotations = (count) => `${count} annotation${count === 1 ? '' : 's'}`;
+const countAnnotations = (count: number) => `${count} annotation${count === 1 ? '' : 's'}`;

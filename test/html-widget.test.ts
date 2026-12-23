@@ -1,12 +1,13 @@
 // An html widget's frame must settle at one height that holds its content, however slowly things load.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import type { Page } from 'playwright-core';
 import { browserFixture } from './browser-helper.ts';
 
 const LOADS = 4;
-const box = (height) => `<div class="box" style="height:${height}px;background:#ccd"></div>`;
-const later = (delay, code) => `<script>setTimeout(() => { ${code} }, ${delay});</script>`;
-const grow = (height) =>
+const box = (height: number) => `<div class="box" style="height:${height}px;background:#ccd"></div>`;
+const later = (delay: number, code: string) => `<script>setTimeout(() => { ${code} }, ${delay});</script>`;
+const grow = (height: number) =>
   `document.body.insertAdjacentHTML('beforeend', '<div class="box" style="height:${height}px"></div>')`;
 
 // Each frame starts at 120px. Expected heights are content + 32px of body margins + 2px of borders.
@@ -41,13 +42,13 @@ ${Object.entries(WIDGETS)
   .join('\n')}`;
 
 /** Every frame's height once none has changed for half a second. */
-const settledHeights = (page) =>
+const settledHeights = (page: Page) =>
   page.evaluate(async () => {
     const read = () =>
       Object.fromEntries(
-        [...document.querySelectorAll('.html-block')].map((block) => [
+        [...document.querySelectorAll<HTMLElement>('.html-block')].map((block) => [
           block.dataset.blockId,
-          block.querySelector('iframe').offsetHeight,
+          block.querySelector('iframe')!.offsetHeight,
         ]),
       );
     let heights = read();

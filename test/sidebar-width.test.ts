@@ -8,15 +8,15 @@ test(
   async (t) => {
     const { page, base, canvases, errors } = await browserFixture(t, { example: 'kitchen-sink.md' });
     const width = () => page.locator('.rail').evaluate((rail) => rail.getBoundingClientRect().width);
-    // The page hears about a new window size a moment after the call returns.
-    const waitForWidth = (expected) =>
-      page.waitForFunction((n) => document.querySelector('.rail').offsetWidth === n, expected);
+    // The page hears about a drag or a new window size a moment after the call returns.
+    const waitForWidth = (expected: number) =>
+      page.waitForFunction((n) => document.querySelector<HTMLElement>('.rail')!.offsetWidth === n, expected);
     const edge = page.getByRole('separator', { name: 'Sidebar width' });
     const reload = async () => {
       await page.reload();
       await page.waitForFunction(() => window.__QSHEET_READY__ === true);
     };
-    const drag = async (from, to) => {
+    const drag = async (from: number, to: number) => {
       await page.mouse.move(from, 400);
       await page.mouse.down();
       await page.mouse.move((from + to) / 2, 420);
@@ -28,7 +28,7 @@ test(
     // Over the page, including the custom widget's frame, which would swallow the pointer without capture.
     await page.locator('.html-widget-frame').scrollIntoViewIfNeeded();
     await drag(273, 401);
-    assert.equal(await width(), 400);
+    await waitForWidth(400);
     assert.equal(await edge.getAttribute('aria-valuenow'), '400');
     await page.mouse.move(700, 400);
     assert.equal(await width(), 400);
@@ -36,9 +36,9 @@ test(
     assert.equal(await width(), 400);
 
     await drag(400, 20);
-    assert.equal(await width(), 200);
+    await waitForWidth(200);
     await drag(200, 1300);
-    assert.equal(await width(), 520);
+    await waitForWidth(520);
     await edge.focus();
     await page.keyboard.press('ArrowLeft');
     assert.equal(await width(), 504);

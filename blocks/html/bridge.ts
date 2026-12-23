@@ -2,12 +2,37 @@
 // inside the sandboxed frame, so it must stay self-contained: use nothing from outside it, not even a constant in
 // this file, because the build renames or moves those. Repeating the size limit here is deliberate.
 
+import type { JSONValue } from '../../core/types.ts';
+
+/** What the frame's own page gets. It exists only inside the frame, so it isn't declared on the page's `window`. */
+interface FrameApi {
+  initialValue: JSONValue;
+  setValue(value: unknown, meta?: unknown): void;
+  resize(height?: number): void;
+}
+type FrameWindow = Window & { qsheet?: FrameApi; galley?: FrameApi };
+
+/** A style that depends on the viewport's height, kept so it can be put back. */
+interface ViewportDeclaration {
+  style: CSSStyleDeclaration;
+  name: string;
+  value: string;
+  priority: string;
+}
+
+/** The parts of a CSS rule that the walk reads; which of them a rule has depends on its kind. */
+interface RuleParts {
+  style?: CSSStyleDeclaration;
+  selectorText?: string;
+  cssRules?: CSSRuleList;
+}
+
 /**
  * `initial` is the answer so far, `channel` the secret that marks this widget's messages, `startHeight` the height
  * the frame is given before it reports its own.
  */
-export function bridge(initial, channel, readonly, startHeight) {
-  const assertJson = (value) => {
+export function bridge(initial: JSONValue, channel: string, readonly: boolean, startHeight: number) {
+  const assertJson = (value: unknown): void => {
     if (value === null || ['string', 'boolean'].includes(typeof value)) return;
     if (typeof value === 'number' && Number.isFinite(value)) return;
     if (
@@ -17,11 +42,12 @@ export function bridge(initial, channel, readonly, startHeight) {
       throw new TypeError('qsheet values must be JSON-serializable');
     for (const item of Object.values(value)) assertJson(item);
   };
-  const send = (kind, data) => parent.postMessage({ qsheet: channel, kind, ...data }, '*');
+  const send = (kind: string, data: Record<string, unknown>) =>
+    parent.postMessage({ qsheet: channel, kind, ...data }, '*');
   // galley: this project's earlier name, still used by older widgets
-  window.qsheet = window.galley = Object.freeze({
+  (window as FrameWindow).qsheet = (window as FrameWindow).galley = Object.freeze({
     initialValue: initial,
-    setValue(value, meta) {
+    setValue(value: unknown, meta?: unknown) {
       if (readonly) return;
       // JSON.stringify detects cycles. The walk rejects values JSON would silently discard.
       const json = JSON.stringify({ value, ...(meta === undefined ? {} : { meta }) });
@@ -30,7 +56,7 @@ export function bridge(initial, channel, readonly, startHeight) {
       if (new TextEncoder().encode(json).length > 65536) throw new RangeError('qsheet payload exceeds 64 KB');
       send('value', JSON.parse(json));
     },
-    resize(height) {
+    resize(height?: number) {
       if (height) send('resize', { height });
       else fit({ always: true });
     },
@@ -38,9 +64,9 @@ export function bridge(initial, channel, readonly, startHeight) {
 
   // The frame is as tall as its content: the page's margin box plus the frame's own 1px borders.
   const FRAME_BORDERS = 2;
-  let lastFitted;
-  let retry;
-  function fit({ always = false } = {}) {
+  let lastFitted: number | undefined;
+  let retry: ReturnType<typeof setTimeout> | undefined;
+  function fit({ always = false }: { always?: boolean } = {}) {
     clearTimeout(retry);
     // The document can finish loading before the page has laid the frame out. For a moment it's 0px wide, and then
     // it has a width but no boxes; a height read in either state is wrong. Nothing announces the end of that when the
@@ -93,11 +119,11 @@ export function bridge(initial, channel, readonly, startHeight) {
   }
 
   /** The content's height if the viewport were `viewport` pixels high. Puts the styles back before anything is drawn. */
-  function measureAt(viewport, declarations) {
+  function measureAt(viewport: number, declarations: ViewportDeclaration[]) {
     for (const { style, name, value, priority } of declarations) {
       const fixed = value.replace(
         /(\d*\.?\d+)(?:[sld]?v[hb]\b|%)/gi,
-        (_, amount) => `${(amount * viewport) / 100}px`,
+        (_: string, amount: string) => `${(Number(amount) * viewport) / 100}px`,
       );
       style.setProperty(name, fixed, priority);
     }
@@ -109,8 +135,8 @@ export function bridge(initial, channel, readonly, startHeight) {
   /** Every style that depends on the viewport's height: vh units anywhere, and percentage heights on <html>. */
   function viewportDeclarations() {
     const root = document.documentElement;
-    const found = [];
-    const collect = (style, isRoot) => {
+    const found: ViewportDeclaration[] = [];
+    const collect = (style: CSSStyleDeclaration, isRoot: boolean) => {
       for (const name of style) {
         const value = style.getPropertyValue(name);
         const usesUnits = /\d[sld]?v[hb]\b/i.test(value);
@@ -119,10 +145,11 @@ export function bridge(initial, channel, readonly, startHeight) {
           found.push({ style, name, value, priority: style.getPropertyPriority(name) });
       }
     };
-    const visit = (rules) => {
+    const visit = (rules: CSSRuleList) => {
       for (const rule of rules) {
-        if (rule.style) collect(rule.style, !!rule.selectorText && root.matches(rule.selectorText));
-        if (rule.cssRules) visit(rule.cssRules);
+        const { style, selectorText, cssRules } = rule as RuleParts;
+        if (style) collect(style, !!selectorText && root.matches(selectorText));
+        if (cssRules) visit(cssRules);
       }
     };
     for (const sheet of document.styleSheets) {
@@ -133,7 +160,8 @@ export function bridge(initial, channel, readonly, startHeight) {
       }
     }
     collect(root.style, true);
-    for (const node of document.querySelectorAll('body, body [style]')) collect(node.style, false);
+    for (const node of document.querySelectorAll<HTMLElement>('body, body [style]'))
+      collect(node.style, false);
     return found;
   }
 
@@ -150,7 +178,9 @@ export function bridge(initial, channel, readonly, startHeight) {
   });
   addEventListener('DOMContentLoaded', () => {
     if (readonly) {
-      for (const node of document.querySelectorAll('input,textarea,select,button,[contenteditable]')) {
+      for (const node of document.querySelectorAll<HTMLElement>(
+        'input,textarea,select,button,[contenteditable]',
+      )) {
         if ('disabled' in node) node.disabled = true;
         else node.contentEditable = 'false';
       }

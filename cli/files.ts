@@ -2,13 +2,17 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
-import { httpError } from '../core/errors.ts';
+import { errorField, httpError } from '../core/errors.ts';
 
 /**
  * Write a whole file or nothing: readers never see a partial one. Anything but a string or Buffer becomes JSON.
  * `durable` also waits for the disk, so the file survives a power cut; that takes milliseconds rather than microseconds.
  */
-export function atomicWrite(target, value, { durable = false } = {}) {
+export function atomicWrite(
+  target: string,
+  value: unknown,
+  { durable = false }: { durable?: boolean } = {},
+): void {
   fs.mkdirSync(path.dirname(target), { recursive: true });
   const isRaw = typeof value === 'string' || Buffer.isBuffer(value);
   const temporary = `${target}.tmp.${process.pid}.${randomBytes(6).toString('hex')}`;
@@ -22,17 +26,20 @@ export function atomicWrite(target, value, { durable = false } = {}) {
   }
 }
 
-export function readJSON(file, fallback = null) {
+/** The file's contents as `T`, which is on the caller to know: nothing checks it. */
+export function readJSON<T>(file: string, fallback: T): T;
+export function readJSON<T>(file: string): T | null;
+export function readJSON<T>(file: string, fallback: T | null = null): T | null {
   try {
-    return JSON.parse(fs.readFileSync(file, 'utf8'));
+    return JSON.parse(fs.readFileSync(file, 'utf8')) as T;
   } catch (error) {
-    if (error.code === 'ENOENT') return fallback;
+    if (errorField(error, 'code') === 'ENOENT') return fallback;
     throw error;
   }
 }
 
 /** Resolve a path from a URL or a document to a real file inside `root`, or throw a 403. */
-export function jailedPath(root, relative) {
+export function jailedPath(root: string, relative: string): string {
   let name;
   try {
     name = decodeURIComponent(relative);

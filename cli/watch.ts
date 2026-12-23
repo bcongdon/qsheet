@@ -2,26 +2,37 @@
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
-import { authHeaders } from './config.ts';
-import { describeChange } from './events.ts';
+import type { CanvasMeta, CanvasResponse } from '../core/types.ts';
+import type { Options } from './args.ts';
+import { authHeaders, type Settings } from './config.ts';
+import { describeChange, type FeedEvent } from './events.ts';
 import { Store } from './store.ts';
 
 const DAEMON_CONNECT_MS = 1500;
 const SETTLE_MS = 15;
 
 /** The name `--events` uses for each event. The event's own name works too. */
-const EVENT_FLAGS = { submitted: 'submit', created: 'create', updated: 'update', archived: 'archive' };
+const EVENT_FLAGS: Record<string, string> = {
+  submitted: 'submit',
+  created: 'create',
+  updated: 'update',
+  archived: 'archive',
+};
 
-function parseSubmission(file) {
+function parseSubmission(file: string): CanvasResponse | null {
   try {
-    return JSON.parse(fs.readFileSync(file, 'utf8'));
+    return JSON.parse(fs.readFileSync(file, 'utf8')) as CanvasResponse;
   } catch {
     return null; // not readable yet; the next scan tries again
   }
 }
 
 /** Calls `onEvent` for each event on the daemon's stream. Without a daemon it does nothing: file watching covers that. */
-function followDaemon({ port, token }, endpoint, onEvent) {
+function followDaemon(
+  { port, token }: Pick<Settings, 'port' | 'token'>,
+  endpoint: string,
+  onEvent: (event: FeedEvent) => void,
+): http.ClientRequest {
   const request = http.get({ hostname: '127.0.0.1', port, path: endpoint, headers: authHeaders(token) });
   request.on('error', () => {});
   request.setTimeout(DAEMON_CONNECT_MS, () => request.destroy());
@@ -32,12 +43,12 @@ function followDaemon({ port, token }, endpoint, onEvent) {
     response.setEncoding('utf8');
     response.on('data', (chunk) => {
       const messages = (buffer + chunk).split('\n\n');
-      buffer = messages.pop();
+      buffer = messages.pop() ?? '';
       for (const message of messages) {
         const data = message.split('\n').find((line) => line.startsWith('data:'));
         if (!data) continue;
         try {
-          onEvent(JSON.parse(data.slice('data:'.length)));
+          onEvent(JSON.parse(data.slice('data:'.length)) as FeedEvent);
         } catch {}
       }
     });
@@ -49,20 +60,24 @@ function followDaemon({ port, token }, endpoint, onEvent) {
  * Resolves when the watch ends: after one event with `--once`, at the timeout, or on a signal. Watches one canvas,
  * or every canvas when `id` is undefined.
  */
-export async function watchSubmissions(id, options, config) {
+export async function watchSubmissions(
+  id: string | undefined,
+  options: Options,
+  config: Settings,
+): Promise<void> {
   const store = new Store(config.store);
   const canvasesDir = path.join(config.store, 'canvases');
   const wanted = String(options.events || 'submit').split(',');
-  const known = new Map();
-  const seenFiles = new Set();
-  let watcher;
-  let pendingScan;
+  const known = new Map<string, CanvasMeta>();
+  const seenFiles = new Set<string>();
+  let watcher: fs.FSWatcher | undefined;
+  let pendingScan: NodeJS.Timeout | undefined;
   let isReplaying = true;
   let isDone = false;
-  let daemonRequest;
-  let timer;
+  let daemonRequest: http.ClientRequest | undefined;
+  let timer: NodeJS.Timeout | undefined;
 
-  await new Promise((resolve, reject) => {
+  await new Promise<void>((resolve, reject) => {
     function finish() {
       if (isDone) return;
       isDone = true;
@@ -73,7 +88,7 @@ export async function watchSubmissions(id, options, config) {
       resolve();
     }
 
-    function emit(event) {
+    function emit(event: FeedEvent) {
       if (isDone || !(wanted.includes(event.event) || wanted.includes(EVENT_FLAGS[event.event]))) return;
       process.stdout.write(JSON.stringify(event) + '\n');
       if (!options.once) return;
@@ -90,7 +105,7 @@ export async function watchSubmissions(id, options, config) {
       }
     }
 
-    function scanMeta(canvasId) {
+    function scanMeta(canvasId: string) {
       const meta = store.meta(canvasId);
       const change = describeChange(known.get(canvasId), meta);
       known.set(canvasId, meta);
@@ -98,7 +113,7 @@ export async function watchSubmissions(id, options, config) {
         emit({ event: change, id: canvasId, rev: meta.currentRev, session: meta.session });
     }
 
-    function scanSubmissions(canvasId) {
+    function scanSubmissions(canvasId: string) {
       const dir = path.join(canvasesDir, canvasId, 'submissions');
       if (!fs.existsSync(dir)) return;
       const names = fs.readdirSync(dir).filter((name) => name.endsWith('.json'));
@@ -115,7 +130,7 @@ export async function watchSubmissions(id, options, config) {
       }
     }
 
-    function onDaemonEvent(event) {
+    function onDaemonEvent(event: FeedEvent) {
       if (event.event !== 'draft') scan();
       else if (!options.session || event.session === options.session) emit(event);
     }
@@ -151,7 +166,11 @@ export async function watchSubmissions(id, options, config) {
   });
 }
 
-function submittedEvent(id, file, submission) {
+function submittedEvent(
+  id: string,
+  file: string,
+  submission: CanvasResponse,
+): FeedEvent & { summary: string } {
   const overrides = submission.summary_stats?.user_overrides || 0;
   const annotations = submission.annotations?.length || 0;
   return {

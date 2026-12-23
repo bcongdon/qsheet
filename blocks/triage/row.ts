@@ -4,17 +4,35 @@ import { pickOption, syncOption } from '../../web/src/answer-ui.ts';
 import { inlineMarkdown, withoutMarkdown } from './cells.ts';
 import { createNote, createRationale } from './row-extras.ts';
 import { isRowModified } from './filters.ts';
+import type { RowNote, Rationale } from './row-extras.ts';
+import type { TriageAction, TriageRow, TriageRowAnswer } from './schema.ts';
+import type { TriageLayout, TriageView } from './view.ts';
+
+export interface TriageRowEntry {
+  row: TriageRow;
+  node: HTMLElement;
+  note: RowNote | null;
+  rationale: Rationale | null;
+  getAnswer(): TriageRowAnswer;
+  pick(value: string): void;
+  /** Brings the row in line with its answer; `isShown` is whether the filter lets it show. */
+  sync(isShown: boolean): void;
+}
 
 /**
  * `view` is the object made in view.ts. `drawRow(view, parts)` is the layout's: it places the parts and returns
  * the row's element and, if it showed a review hint, the function that updates it.
  */
-export function createRow(view, row, drawRow) {
+export function createRow(
+  view: TriageView,
+  row: TriageRow,
+  drawRow: TriageLayout['drawRow'],
+): TriageRowEntry {
   const { block, ctx, multi } = view;
   const locked = !!ctx.readonly || !!row.disabled;
   // Looked up each time because Reset replaces the action and note objects.
   const getAnswer = () => view.answer.rows[row.id];
-  const optionButtons = [];
+  const optionButtons: { node: HTMLButtonElement; baseClass: string; value: string }[] = [];
 
   const note =
     block.allow_notes === false
@@ -44,14 +62,14 @@ export function createRow(view, row, drawRow) {
   node.tabIndex = 0;
   note?.sync();
 
-  function pick(value) {
+  function pick(value: string) {
     if (locked) return;
     pickOption(getAnswer().action, value, { multi, suggestion: row.default });
     view.changed();
   }
 
   /** The button for one action. Layouts add their own contents when `text` is empty. */
-  function optionButton(action, baseClass, text) {
+  function optionButton(action: TriageAction, baseClass: string, text: string) {
     const node = button(text, () => pick(action.value), baseClass);
     node.setAttribute('role', multi ? 'checkbox' : 'radio');
     node.dataset.base = baseClass;
@@ -70,7 +88,7 @@ export function createRow(view, row, drawRow) {
     return group;
   }
 
-  function sync(isShown) {
+  function sync(isShown: boolean) {
     const { action } = getAnswer();
     note?.sync();
     node.classList.toggle('is-overridden', isRowModified(getAnswer()));

@@ -9,10 +9,22 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { chromium } from '../web/node_modules/playwright-core/index.mjs';
-import { gen, property, registerProfile } from '../web/node_modules/@anomaly/tear/dist/pbt/index.js';
+import type { Browser, Page } from 'playwright-core';
+import {
+  gen,
+  property,
+  registerProfile,
+  type Gen,
+} from '../web/node_modules/@anomaly/tear/dist/pbt/index.js';
 import { propTest } from '../web/node_modules/@anomaly/tear/dist/pbt/adapters/node/index.js';
 import { Store, initialBlocks } from '../cli/store.ts';
 import { startDaemon } from '../cli/daemon.ts';
+import type { Picked } from '../core/answers.ts';
+import type { Answers, AnswerField, FormAnswers } from '../core/types.ts';
+import type { ChoiceAnswer } from '../blocks/choice/schema.ts';
+import type { TriageAnswer } from '../blocks/triage/schema.ts';
+import { answerAs } from './answer-as.ts';
+import { portOf } from './port-of.ts';
 
 // v1 is answered, then v2 changes some prompts and rows, so the page opens with a mix of
 // carried answers, untouched suggestions and answers flagged for review.
@@ -105,14 +117,67 @@ const V2 = V1.replace('"Library books"', '"Library books (two overdue)"')
   .replace('"Vendor thread"', '"Vendor thread, reply today"')
   .replace('"Which checks should run?"', '"Which checks should run? (Staging only)"');
 
-const isModified = (a) => !!a && !a.untouched && a.source !== 'ai_default';
-const pickOn = (field, value) => ({ value, source: 'user_input', untouched: false });
+const isModified = (a: AnswerField | undefined) => !!a && !a.untouched && a.source !== 'ai_default';
+const pickOn = (field: null, value: Picked): AnswerField<Picked> => ({
+  value,
+  source: 'user_input',
+  untouched: false,
+});
+
+interface RowSnapshot {
+  id: string;
+  shown: boolean;
+  overridden: boolean;
+  review: boolean;
+  hints: number;
+  noteOpen: boolean;
+  noteFocused: boolean;
+  /** By action value. */
+  checked: Record<string, boolean>;
+}
+
+interface FilterSnapshot {
+  name: string;
+  active: boolean;
+  disabled: boolean;
+  count: string;
+}
+
+interface TriageSnapshot {
+  id: string;
+  rows: RowSnapshot[];
+  groupsShown: number;
+  /** `[left, width]` by column index or row id. */
+  geometry: Record<string, [number, number]>;
+  filters: FilterSnapshot[];
+  tableShown: boolean;
+  emptyShown: boolean;
+}
+
+interface ChoiceSnapshot {
+  id: string;
+  overridden: boolean;
+  review: boolean;
+  hints: number;
+  /** By option value. */
+  checked: Record<string, boolean>;
+}
+
+interface Snapshot {
+  payload: Partial<FormAnswers>;
+  footer: string;
+  transparentSticky: string[];
+  monoNotes: number;
+  nestedBars: string[];
+  triage: TriageSnapshot[];
+  choices: ChoiceSnapshot[];
+}
 
 // Everything the invariants need, read from the page in one pass. The payload drawer's JSON is the app's own model.
-function snapshot() {
-  const sheet = document.querySelector('.sheet'),
+function snapshot(): Snapshot {
+  const sheet = document.querySelector('.sheet')!,
     payload = JSON.parse(document.querySelector('.json-pre')?.textContent || '{}');
-  const shown = (node) =>
+  const shown = (node: Element | null) =>
     !!node &&
     node.checkVisibility({ visibilityProperty: true }) &&
     node.getClientRects().length > 0 &&
@@ -128,17 +193,17 @@ function snapshot() {
           shown(n) &&
           /rgba\(.*,\s*0\)|transparent/.test(getComputedStyle(n).backgroundColor),
       )
-      .map((n) => n.tagName + '.' + n.className + ':' + n.textContent.trim().slice(0, 20)),
+      .map((n) => n.tagName + '.' + n.className + ':' + n.textContent!.trim().slice(0, 20)),
     monoNotes: [...sheet.querySelectorAll('.note-add,.row-note .note-input')]
       .filter(shown)
       .filter((n) => /mono|menlo|courier|consolas/i.test(getComputedStyle(n).fontFamily)).length,
     nestedBars: bars
-      .filter((node) => node.parentElement.closest('.is-overridden,.needs-review'))
+      .filter((node) => node.parentElement!.closest('.is-overridden,.needs-review'))
       .map((node) => node.className),
-    triage: [...sheet.querySelectorAll('.triage-block')].map((block) => ({
-      id: block.dataset.blockId,
-      rows: [...block.querySelectorAll('.triage-row')].map((row) => ({
-        id: row.dataset.rowId,
+    triage: [...sheet.querySelectorAll<HTMLElement>('.triage-block')].map((block) => ({
+      id: block.dataset.blockId!,
+      rows: [...block.querySelectorAll<HTMLElement>('.triage-row')].map((row) => ({
+        id: row.dataset.rowId!,
         shown: shown(row),
         overridden: row.classList.contains('is-overridden'),
         review: row.classList.contains('needs-review'),
@@ -146,8 +211,8 @@ function snapshot() {
         noteOpen: shown(row.querySelector('.row-note .note-input')),
         noteFocused: document.activeElement === row.querySelector('.row-note .note-input'),
         checked: Object.fromEntries(
-          [...row.querySelectorAll('[data-action]')].map((b) => [
-            b.dataset.action,
+          [...row.querySelectorAll<HTMLElement>('[data-action]')].map((b) => [
+            b.dataset.action!,
             b.getAttribute('aria-checked') === 'true',
           ]),
         ),
@@ -157,20 +222,20 @@ function snapshot() {
       // Keyed by column index or row id, so a row a filter hides after the pick is not counted as movement.
       geometry: Object.fromEntries(
         [
-          ...[...block.querySelectorAll('thead th')].map((n, i) => ['col' + i, n]),
-          ...[...block.querySelectorAll('.triage-list .seg-group')].map((n) => [
-            'row:' + n.closest('.triage-row').dataset.rowId,
+          ...[...block.querySelectorAll('thead th')].map((n, i): [string, Element] => ['col' + i, n]),
+          ...[...block.querySelectorAll('.triage-list .seg-group')].map((n): [string, Element] => [
+            'row:' + n.closest<HTMLElement>('.triage-row')!.dataset.rowId,
             n,
           ]),
         ]
           .filter(([, n]) => shown(n))
-          .map(([k, n]) => {
+          .map(([k, n]): [string, [number, number]] => {
             const r = n.getBoundingClientRect();
             return [k, [Math.round(r.left * 2) / 2, Math.round(r.width * 2) / 2]];
           }),
       ),
-      filters: [...block.querySelectorAll('[data-filter]')].map((b) => ({
-        name: b.dataset.filter,
+      filters: [...block.querySelectorAll<HTMLButtonElement>('[data-filter]')].map((b) => ({
+        name: b.dataset.filter!,
         active: b.getAttribute('aria-pressed') === 'true',
         disabled: b.disabled,
         count: b.querySelector('.filter-count')?.textContent ?? '',
@@ -178,14 +243,14 @@ function snapshot() {
       tableShown: shown(block.querySelector('.triage-list,.triage-table')),
       emptyShown: shown(block.querySelector('.triage-empty')),
     })),
-    choices: [...sheet.querySelectorAll('.choice-block')].map((section) => ({
-      id: section.dataset.blockId,
+    choices: [...sheet.querySelectorAll<HTMLElement>('.choice-block')].map((section) => ({
+      id: section.dataset.blockId!,
       overridden: section.classList.contains('is-overridden'),
       review: section.classList.contains('needs-review'),
       hints: [...section.querySelectorAll('.review-hint')].filter(shown).length,
       checked: Object.fromEntries(
-        [...section.querySelectorAll('[data-value]')].map((b) => [
-          b.dataset.value,
+        [...section.querySelectorAll<HTMLElement>('[data-value]')].map((b) => [
+          b.dataset.value!,
           b.getAttribute('aria-checked') === 'true',
         ]),
       ),
@@ -194,8 +259,8 @@ function snapshot() {
 }
 
 // Invariants that hold in every reachable state. Each returns a list of named violations.
-function violations(s, arrived) {
-  const out = [],
+function violations(s: Snapshot, arrived?: string[] | null) {
+  const out: string[] = [],
     blocks = s.payload.blocks || {};
   if (s.transparentSticky.length) out.push(`sticky-is-opaque: ${s.transparentSticky.join(' | ')}`);
   if (s.monoNotes) out.push(`notes-use-body-font: ${s.monoNotes} note controls are monospace`);
@@ -204,13 +269,13 @@ function violations(s, arrived) {
   let modified = 0;
   for (const t of s.triage)
     for (const r of t.rows) {
-      const a = blocks[t.id]?.rows?.[r.id];
+      const a = answerAs<TriageAnswer>(s.payload, t.id)?.rows?.[r.id];
       if (!a) {
         out.push(`payload-row: ${t.id}/${r.id} missing`);
         continue;
       }
       const mod = isModified(a.action) || !!a.note.value;
-      modified += isModified(a.action) + (a.note.value ? 1 : 0);
+      modified += Number(isModified(a.action)) + (a.note.value ? 1 : 0);
       if (r.overridden !== mod)
         out.push(`row-bar-matches-answer: ${t.id}/${r.id} bar=${r.overridden} modified=${mod}`);
       if (r.review !== !!a.action.needs_review)
@@ -252,12 +317,12 @@ function violations(s, arrived) {
     if (t.groupsShown > 0 && visible === 0) out.push(`no-orphan-group-heads: ${t.id}`);
   }
   for (const c of s.choices) {
-    const a = blocks[c.id];
+    const a = answerAs<ChoiceAnswer>(s.payload, c.id);
     if (!a) {
       out.push(`payload-block: ${c.id} missing`);
       continue;
     }
-    modified += isModified(a);
+    modified += Number(isModified(a));
     if (c.overridden !== isModified(a))
       out.push(`choice-bar-matches-answer: ${c.id} bar=${c.overridden} modified=${isModified(a)}`);
     if (c.review !== !!a.needs_review)
@@ -282,11 +347,11 @@ function violations(s, arrived) {
   }
   return out;
 }
-const flagged = (blocks) =>
+const flagged = (blocks: Answers) =>
   Object.entries(blocks)
     .flatMap(([id, b]) =>
       b.type === 'triage'
-        ? Object.entries(b.rows)
+        ? Object.entries(answerAs<TriageAnswer>({ blocks }, id).rows)
             .filter(([, r]) => r.action.needs_review)
             .map(([r]) => `${id}/${r}`)
         : b.needs_review
@@ -295,8 +360,16 @@ const flagged = (blocks) =>
     )
     .sort();
 
+type Action =
+  | { op: 'pick'; i: number }
+  | { op: 'note'; i: number; text: string }
+  | { op: 'filter'; block: number; name: string }
+  | { op: 'blockReset'; block: number }
+  | { op: 'resetAll' }
+  | { op: 'reload' };
+
 // Actions. Indexes are taken modulo what is on the page, so every generated value is valid in every state.
-const action = gen.frequency([
+const action: Gen<Action> = gen.frequency([
   [6, gen.record({ op: gen.constantFrom('pick'), i: gen.int({ min: 0, max: 40 }) })],
   [
     2,
@@ -332,8 +405,17 @@ registerProfile('browser-nightly', {
   slowCaseMs: null,
   totalGenerationTimeoutMs: 60 * 60_000,
 });
-let env;
-async function setup() {
+interface Env {
+  dir: string;
+  store: Store;
+  server: Awaited<ReturnType<typeof startDaemon>>;
+  browser: Browser;
+  page: Page;
+  errors: string[];
+  base: string;
+}
+let env: Env | null;
+async function setup(): Promise<Env> {
   if (env) return env;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qsheet-state-')),
     store = new Store(dir);
@@ -344,28 +426,29 @@ async function setup() {
     args: ['--no-first-run'],
   });
   const page = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
-  const errors = [];
+  const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  env = { dir, store, server, browser, page, errors, base: 'http://127.0.0.1:' + server.address().port };
+  env = { dir, store, server, browser, page, errors, base: 'http://127.0.0.1:' + portOf(server) };
   return env;
 }
-async function freshCanvas({ store }) {
+async function freshCanvas({ store }: Pick<Env, 'store'>) {
   const c = store.create(V1),
     blocks = initialBlocks(c.document);
-  blocks.list.rows.a.action = pickOn(null, 'skip');
-  blocks.matrix.rows.m2.action = pickOn(null, 'late');
-  blocks.extras = { ...blocks.extras, ...pickOn(null, ['none']), confirmed: ['none'] };
+  answerAs<TriageAnswer>({ blocks }, 'list').rows.a.action = pickOn(null, 'skip');
+  answerAs<TriageAnswer>({ blocks }, 'matrix').rows.m2.action = pickOn(null, 'late');
+  const extras: ChoiceAnswer = { ...blocks.extras, ...pickOn(null, ['none']), confirmed: ['none'] };
+  blocks.extras = extras;
   store.saveDraft(c.meta.id, { rev: 1, blocks, annotations: [], general_note: '' });
   store.update(c.meta.id, V2);
   return c.meta.id;
 }
-const settled = (page) =>
+const settled = (page: Page) =>
   page.waitForFunction(
     () =>
       window.__QSHEET_READY__ === true &&
       !/Saving/.test(document.querySelector('.footer-status')?.textContent || ''),
   );
-async function perform(page, a) {
+async function perform(page: Page, a: Action) {
   const sheet = page.locator('.sheet');
   if (a.op === 'pick') {
     const opts = sheet.locator('[data-action]:not([disabled]),.choice-block [data-value]:not([disabled])'),
@@ -408,8 +491,8 @@ propTest(
     await page.goto(`${base}/c/${id}`);
     await settled(page);
     const first = await page.evaluate(snapshot),
-      arrivedFlags = flagged(first.payload.blocks);
-    const check = (s, label, arrived) => {
+      arrivedFlags = flagged(first.payload.blocks!);
+    const check = (s: Snapshot, label: string, arrived?: string[] | null) => {
       const v = violations(s, arrived);
       if (errors.length) v.push(`no-page-errors: ${errors.join('; ')}`);
       if (v.length) throw new Error(`${label}\n  ${v.join('\n  ')}`);

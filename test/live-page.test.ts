@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { browserFixture } from './browser-helper.ts';
+import { answerAs } from './answer-as.ts';
+import type { TriageAnswer } from '../blocks/triage/schema.ts';
 
 const NEW_CANVAS = '---\ntitle: Just arrived\n---\nHello.\n';
 
@@ -38,22 +40,27 @@ test('an edit whose save failed is sent again when the page is left', { timeout:
   await page.route('**/draft', (route) => route.abort());
   const row = page.locator('[data-block-id="pr_triage"] .triage-row').first();
   await row.getByRole('radio', { name: 'Close', exact: true }).click();
-  await page.waitForFunction(() => /Can't reach/.test(document.querySelector('.footer-status').textContent));
+  await page.waitForFunction(() =>
+    /Can't reach/.test(document.querySelector('.footer-status')!.textContent!),
+  );
   assert.equal(store.get(c.meta.id).draft, null);
   await page.unroute('**/draft');
   await page.goto(base + '/');
   await page.waitForTimeout(300);
-  assert.equal(store.get(c.meta.id).draft.blocks.pr_triage.rows['pr-418'].action.value, 'close');
+  assert.equal(
+    answerAs<TriageAnswer>(store.get(c.meta.id).draft!, 'pr_triage').rows['pr-418'].action.value,
+    'close',
+  );
 });
 
 test('resetting twice in a row leaves one sheet', { timeout: 60000 }, async (t) => {
   const { page, errors } = await browserFixture(t, { example: 'kitchen-sink.md' });
   await page.evaluate(() => {
-    const confirm = [...document.querySelectorAll('.confirm-dialog button')].find(
+    const confirm = [...document.querySelectorAll<HTMLButtonElement>('.confirm-dialog button')].find(
       (b) => b.textContent === 'Reset',
     );
-    confirm.click();
-    confirm.click();
+    confirm!.click();
+    confirm!.click();
   });
   await page.waitForFunction(() => document.querySelector('.diagram svg'));
   await page.waitForTimeout(500);
@@ -100,13 +107,13 @@ test(
   { timeout: 60000 },
   async (t) => {
     const { page, store, c, server } = await browserFixture(t);
-    const setHidden = (hidden) =>
+    const setHidden = (hidden: boolean) =>
       page.evaluate((value) => {
         Object.defineProperty(document, 'hidden', { configurable: true, value });
         document.dispatchEvent(new Event('visibilitychange'));
       }, hidden);
     const connections = () =>
-      new Promise((resolve) => server.getConnections((error, count) => resolve(count)));
+      new Promise<number>((resolve) => server.getConnections((error, count) => resolve(count)));
     const before = await connections();
     await setHidden(true);
     await page.waitForTimeout(200);

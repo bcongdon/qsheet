@@ -1,7 +1,7 @@
 import { button, el } from './dom.ts';
 
 /** Asks before resetting everything on this canvas to the agent's starting state. */
-export function createResetDialog(onReset) {
+export function createResetDialog(onReset: () => void) {
   const dialog = el('dialog', 'confirm-dialog');
   const title = el('h2', '', 'Reset all answers?');
   title.id = 'resetDialogTitle';

@@ -8,26 +8,28 @@ const UNSIGNED_KEYS = new Set(['default', 'rationale', 'sig', 'line', '_raw', '_
 // Mappings whose keys are names the author made up, so a cell called `line` counts like any other.
 const AUTHOR_NAMED = new Set(['cells', 'options', 'images', 'meta']);
 
-export function hash(value) {
-  const isRaw = typeof value === 'string' || ArrayBuffer.isView(value);
+const isRaw = (value: unknown): value is string | NodeJS.ArrayBufferView =>
+  typeof value === 'string' || ArrayBuffer.isView(value);
+
+export function hash(value: unknown): string {
   return createHash('sha256')
-    .update(isRaw ? value : canonical(value))
+    .update(isRaw(value) ? value : canonical(value))
     .digest('hex');
 }
 
 /** JSON with keys sorted and runs of whitespace collapsed, so reformatting the YAML changes nothing. */
-function canonical(value) {
+function canonical(value: unknown): string {
   if (Array.isArray(value)) return '[' + value.map(canonical).join(',') + ']';
   if (value && typeof value === 'object') {
     const entries = Object.keys(value)
       .sort()
-      .map((key) => JSON.stringify(key) + ':' + canonical(value[key]));
+      .map((key) => JSON.stringify(key) + ':' + canonical((value as Record<string, unknown>)[key]));
     return '{' + entries.join(',') + '}';
   }
   return JSON.stringify(typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : value);
 }
 
-function signedContent(value, { keepAllKeys = false } = {}) {
+function signedContent(value: unknown, { keepAllKeys = false } = {}): unknown {
   if (Array.isArray(value)) return value.map((item) => signedContent(item));
   if (!value || typeof value !== 'object') return value;
   return Object.fromEntries(
@@ -37,4 +39,4 @@ function signedContent(value, { keepAllKeys = false } = {}) {
   );
 }
 
-export const signature = (value) => hash(signedContent(value));
+export const signature = (value: unknown): string => hash(signedContent(value));

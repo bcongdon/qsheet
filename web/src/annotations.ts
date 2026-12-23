@@ -1,22 +1,29 @@
 // Comments on the agent's prose: a list under each passage, a composer, and a button over selected text.
+import type { Annotation, AnnotationTag, ProseSegment } from '../../core/types.ts';
 import { el, button } from './dom.ts';
+import type { ViewContext } from './types.ts';
 import { notAShortcut, textField } from './answer-ui.ts';
 
-const TAGS = ['change', 'question', 'nit', 'approve'];
-const tagLabel = (tag) => (tag ? tag[0].toUpperCase() + tag.slice(1) : '');
+const TAGS: AnnotationTag[] = ['change', 'question', 'nit', 'approve'];
+const tagLabel = (tag: AnnotationTag | undefined) => (tag ? tag[0].toUpperCase() + tag.slice(1) : '');
 
 /**
  * Wraps one passage of prose so it can be annotated. `annotations` is the whole canvas's live list;
  * this shows and adds only those for `segment`.
  */
-export function mountAnnotations(segment, proseElement, annotations, ctx) {
+export function mountAnnotations(
+  segment: ProseSegment,
+  proseElement: HTMLElement,
+  annotations: Annotation[],
+  ctx: ViewContext,
+): HTMLElement {
   const wrap = el('div', 'prose-block ks-prose-block');
   wrap.dataset.blockId = segment.block_id;
   wrap.tabIndex = 0;
   const list = el('div', 'annot-list');
   const addButton = drawAddButton(segment, () => compose(''));
   const popover = createSelectionPopover(compose);
-  let composer = null;
+  let composer: ReturnType<typeof createComposer> | null = null;
 
   wrap.append(proseElement);
   if (!ctx.readonly) wrap.append(addButton);
@@ -31,7 +38,7 @@ export function mountAnnotations(segment, proseElement, annotations, ctx) {
     list.replaceChildren(...own.map((annotation) => drawCard(annotation, ctx, () => resolve(annotation))));
   }
 
-  function resolve(annotation) {
+  function resolve(annotation: Annotation) {
     annotations.splice(annotations.indexOf(annotation), 1);
     drawList();
     ctx.changed();
@@ -39,7 +46,7 @@ export function mountAnnotations(segment, proseElement, annotations, ctx) {
   }
 
   /** Opens the composer, or returns to the one already open: a half-written comment is never replaced. */
-  function compose(quote) {
+  function compose(quote: string) {
     if (ctx.readonly) return;
     if (!composer) {
       composer = createComposer({ quote, onSave: add, onClose: closeComposer });
@@ -56,7 +63,7 @@ export function mountAnnotations(segment, proseElement, annotations, ctx) {
     addButton.focus();
   }
 
-  function add({ quote, tag, comment }) {
+  function add({ quote, tag, comment }: NewAnnotation) {
     annotations.push({
       id: 'a_' + crypto.randomUUID(),
       block_id: segment.block_id,
@@ -70,8 +77,8 @@ export function mountAnnotations(segment, proseElement, annotations, ctx) {
     ctx.changed();
   }
 
-  function onMouseUp(event) {
-    if (ctx.readonly || event.target.closest('.annot-composer,.annot-card,.sel-popover')) return;
+  function onMouseUp(event: MouseEvent) {
+    if (ctx.readonly || (event.target as Element).closest('.annot-composer,.annot-card,.sel-popover')) return;
     const selection = window.getSelection();
     const isWithinProse =
       selection &&
@@ -82,7 +89,7 @@ export function mountAnnotations(segment, proseElement, annotations, ctx) {
     else popover.close();
   }
 
-  function onKeydown(event) {
+  function onKeydown(event: KeyboardEvent) {
     // Views have no unmount, so the listener removes itself once the page has replaced this passage.
     if (!wrap.isConnected) {
       document.removeEventListener('keydown', onKeydown);
@@ -101,7 +108,7 @@ export function mountAnnotations(segment, proseElement, annotations, ctx) {
 }
 
 /** The first words of a passage, to tell the buttons apart by ear. */
-function opening(markdown) {
+function opening(markdown: string) {
   const words = markdown
     .replace(/[#*_`>|[\]]/g, '')
     .trim()
@@ -110,7 +117,7 @@ function opening(markdown) {
 }
 
 /** The + in the margin. */
-function drawAddButton(segment, onClick) {
+function drawAddButton(segment: ProseSegment, onClick: () => void) {
   const addButton = button('', onClick, 'annot-margin-btn');
   addButton.append(plusIcon());
   addButton.title = 'Annotate (M)';
@@ -129,7 +136,7 @@ function plusIcon() {
 }
 
 /** The "Annotate" button that floats above selected text. */
-function createSelectionPopover(onAnnotate) {
+function createSelectionPopover(onAnnotate: (quote: string) => void) {
   // Kept from when the popover opened: clicking it may clear the selection.
   let quote = '';
   const close = () => node.classList.remove('open');
@@ -144,7 +151,7 @@ function createSelectionPopover(onAnnotate) {
   node.append(el('span', '', 'Annotate'), el('kbd', '', 'M'));
   node.setAttribute('aria-label', 'Annotate selected text');
 
-  function open(selection) {
+  function open(selection: Selection) {
     quote = selection.toString();
     const rect = selection.getRangeAt(0).getBoundingClientRect();
     const centred = rect.left + rect.width / 2 - 50;
@@ -156,7 +163,7 @@ function createSelectionPopover(onAnnotate) {
 }
 
 /** One saved annotation, with its Edit and Resolve buttons. */
-function drawCard(annotation, ctx, onResolve) {
+function drawCard(annotation: Annotation, ctx: ViewContext, onResolve: () => void) {
   const meta = el('div', 'annot-meta');
   if (annotation.tag) meta.append(el('span', 'annot-kind', tagLabel(annotation.tag)));
   if (annotation.quote) meta.append(el('span', 'annot-quote', annotation.quote));
@@ -185,7 +192,11 @@ function drawCard(annotation, ctx, onResolve) {
 }
 
 /** Swaps the comment for a field. Enter or leaving the field saves; Escape puts the old text back. */
-function editComment(annotation, body, { onSave, onDone }) {
+function editComment(
+  annotation: Annotation,
+  body: HTMLElement,
+  { onSave, onDone }: { onSave: () => void; onDone: () => void },
+) {
   const input = el('input', 'note-input');
   input.value = annotation.comment;
   input.setAttribute('aria-label', 'Edit annotation');
@@ -212,7 +223,21 @@ function editComment(annotation, body, { onSave, onDone }) {
 }
 
 /** The form for a new annotation: its intent, the quoted text if any, and the comment. */
-function createComposer({ quote, onSave, onClose }) {
+interface NewAnnotation {
+  quote: string;
+  tag: AnnotationTag;
+  comment: string;
+}
+
+function createComposer({
+  quote,
+  onSave,
+  onClose,
+}: {
+  quote: string;
+  onSave: (annotation: NewAnnotation) => void;
+  onClose: () => void;
+}) {
   const tagPicker = createTagPicker();
   const top = el('div', 'annot-composer-top');
   top.append(tagPicker.node);

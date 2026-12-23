@@ -5,9 +5,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import type { Canvas } from '../core/types.ts';
 import { startDaemon } from '../cli/daemon.ts';
 import { Store, initialBlocks } from '../cli/store.ts';
 import { isFunneledBy } from '../cli/tailscale.ts';
+import { portOf } from './port-of.ts';
 
 const bin = fileURLToPath(new URL('../bin/qsheet.mjs', import.meta.url));
 const page = `---
@@ -23,8 +25,8 @@ default: yes
 `;
 
 const tempDir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'qsheet-watch-'));
-const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-const parseLines = (text) =>
+const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const parseLines = (text: string) =>
   text
     .trim()
     .split('\n')
@@ -36,8 +38,9 @@ function fixture() {
   return { dir, store, canvas: store.create(page) };
 }
 
-function submit(store, canvas) {
-  return store.submit(canvas.meta.id, {
+function submit(store: Store, canvas: Canvas) {
+  // What the browser posts has more in it than the server reads.
+  const payload = {
     schema_version: '1.0',
     canvas_id: canvas.meta.id,
     revision: 1,
@@ -48,18 +51,21 @@ function submit(store, canvas) {
     blocks: initialBlocks(canvas.document),
     annotations: [],
     general_note: '',
-  });
+  };
+  return store.submit(canvas.meta.id, payload);
 }
 
 /** Starts `qsheet watch`, by default with no daemon to reach: nothing listens on port 1. */
-function watch(dir, args, port = 1) {
+function watch(dir: string, args: string[], port = 1) {
   const child = spawn(process.execPath, [bin, 'watch', ...args, '--store', dir, '--port', String(port)], {
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   const output = { stdout: '', stderr: '' };
   child.stdout.on('data', (chunk) => (output.stdout += chunk));
   child.stderr.on('data', (chunk) => (output.stderr += chunk));
-  const ended = new Promise((resolve) => child.on('exit', (code) => resolve({ code, ...output })));
+  const ended = new Promise<{ code: number | null; stdout: string; stderr: string }>((resolve) =>
+    child.on('exit', (code) => resolve({ code, ...output })),
+  );
   return { output, ended };
 }
 
@@ -103,26 +109,28 @@ test('--session reports drafts saved in that session and no other', { timeout: 1
   const [mine, other] = ['mine', 'other'].map((session) => store.create(page, { session }));
   const server = await startDaemon({ store, port: 0 });
   t.after(() => new Promise((resolve) => server.close(resolve)));
-  const { port } = server.address();
+  const port = portOf(server);
   const args = ['--all', '--session', 'mine', '--events', 'draft', '--once', '--timeout', '3'];
   const { ended } = watch(store.root, args, port);
   // Saves again and again, because nothing says when the watch has connected.
-  const save = ({ meta }) =>
+  const save = ({ meta }: Canvas) =>
     fetch(`http://127.0.0.1:${port}/api/canvases/${meta.id}/draft`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json', 'X-Qsheet-Request': '1' },
       body: JSON.stringify({ rev: 1, blocks: {} }),
     });
-  const saving = setInterval(() => save(other).then(() => save(mine)), 100);
+  const saves: Promise<unknown>[] = [];
+  const saving = setInterval(() => saves.push(save(other).then(() => save(mine))), 100);
   const { stdout, stderr } = await ended;
   clearInterval(saving);
+  await Promise.all(saves); // the server closes after this
   assert.equal(stderr, '');
   assert.deepEqual(parseLines(stdout), [{ event: 'draft', id: mine.meta.id, rev: 1, session: 'mine' }]);
 });
 
 test('only a funnel that leads to the qsheet port counts as public', () => {
   // The shape of `tailscale funnel status --json`: `HTTPS: true` is there whether or not anything is public.
-  const status = (allowed, target = 'http://127.0.0.1:4242') => ({
+  const status = (allowed?: Record<string, boolean>, target = 'http://127.0.0.1:4242') => ({
     TCP: { 443: { HTTPS: true }, 8443: { HTTPS: true } },
     Web: {
       'mini.example.ts.net:443': { Handlers: { '/': { Proxy: 'http://127.0.0.1:9000' } } },
@@ -142,7 +150,7 @@ test('only a funnel that leads to the qsheet port counts as public', () => {
 });
 
 test('render says it is not available yet, and the help leaves it out', () => {
-  const qsheet = (...args) =>
+  const qsheet = (...args: string[]) =>
     spawnSync(process.execPath, [bin, ...args, '--store', tempDir()], { encoding: 'utf8' });
   const { status, stderr } = qsheet('render', 'review.md', '--static', '-o', 'review.html');
   assert.equal(status, 1);
@@ -154,7 +162,7 @@ test('--tags is a list and --harness is kept, on create and on update', () => {
   const dir = tempDir();
   const file = path.join(dir, 'review.md');
   fs.writeFileSync(file, page.replace('title: Review', 'title: Review\ntags: single\nharness: codex'));
-  const meta = (...args) => {
+  const meta = (...args: string[]) => {
     const flags = ['--no-serve', '--json', '--store', dir];
     const { stdout, stderr } = spawnSync(process.execPath, [bin, ...args, ...flags], { encoding: 'utf8' });
     assert.equal(stderr, '');
@@ -172,7 +180,7 @@ test('CLI validates then creates without daemon and reads delta summary', () => 
   const dir = tempDir();
   const file = path.join(dir, 'review.md');
   fs.writeFileSync(file, page);
-  const qsheet = (...args) =>
+  const qsheet = (...args: string[]) =>
     spawnSync(process.execPath, [bin, ...args, '--store', dir], { encoding: 'utf8' });
 
   const created = qsheet('create', file, '--no-serve', '--json');

@@ -9,28 +9,80 @@
 //   filters.ts       All / Needs input / Modified
 //   keyboard.ts      shortcuts
 import { el, button } from '../../web/src/dom.ts';
-import { blockSection } from '../../web/src/answer-ui.ts';
+import { blockSection, type reviewHint } from '../../web/src/answer-ui.ts';
+import type { Picked } from '../../core/answers.ts';
+import type { AnswerField } from '../../core/types.ts';
+import type { ViewContext } from '../../web/src/types.ts';
 import { columnsOf } from './cells.ts';
 import { createFilters } from './filters.ts';
 import { createRow } from './row.ts';
 import { rowShortcuts } from './keyboard.ts';
+import type { TriageRowEntry } from './row.ts';
+import type { RowNote, Rationale } from './row-extras.ts';
+import type { TriageAction, TriageAnswer, TriageBlock, TriageColumn, TriageRow } from './schema.ts';
 import * as listLayout from './list-layout.ts';
 import * as tableLayout from './table-layout.ts';
 
-const LAYOUTS = { list: listLayout, table: tableLayout, matrix: tableLayout };
+/** What the rows and layouts need to know about the block. Nothing changes it after it is made. */
+export interface TriageView {
+  block: TriageBlock;
+  answer: TriageAnswer;
+  ctx: ViewContext;
+  layout: 'list' | 'table' | 'matrix';
+  multi: boolean;
+  columns: TriageColumn[];
+  /** Did the agent change this row in this revision, whatever has been answered since? */
+  arrivedFlagged(row: TriageRow): boolean;
+  /** Call after changing the answer. */
+  changed(): void;
+}
 
-export function mount(block, answer, ctx) {
-  // What the rows and layouts need to know about the block. Nothing changes it after this.
-  const view = {
+/** What a layout is given to place for one row. */
+export interface RowParts {
+  row: TriageRow;
+  note: RowNote | null;
+  rationale: Rationale | null;
+  detail: HTMLElement | null;
+  /** Whether to keep a place for the review hint. */
+  flagged: boolean;
+  actionAnswer: AnswerField<Picked>;
+  /** The button for one action. A layout that passes no `text` adds its own contents. */
+  optionButton(action: TriageAction, baseClass: string, text: string): HTMLButtonElement;
+  /** All the actions as one segmented control. */
+  actionGroup(): HTMLElement;
+}
+
+/** The row's element and, if it showed a review hint, the function that updates it. */
+export interface DrawnRow {
+  node: HTMLElement;
+  syncReview: ReturnType<typeof reviewHint> | null;
+}
+
+/** What list-layout.ts and table-layout.ts both export: where a row's parts go. */
+export interface TriageLayout {
+  drawContainer(view: TriageView): HTMLElement;
+  drawGroupHead(view: TriageView, name: string): HTMLElement;
+  drawRow(view: TriageView, parts: RowParts): DrawnRow;
+}
+
+const LAYOUTS: Record<TriageView['layout'], TriageLayout> = {
+  list: listLayout,
+  table: tableLayout,
+  matrix: tableLayout,
+};
+
+export function mount(block: TriageBlock, answer: TriageAnswer, ctx: ViewContext): HTMLElement {
+  const view: TriageView = {
     block,
     answer,
     ctx,
     layout: block.layout || 'list',
     multi: block.selection === 'multi',
     columns: columnsOf(block),
-    /** Did the agent change this row in this revision, whatever has been answered since? */
-    arrivedFlagged: (row) => !!ctx.review?.[block.id]?.rows?.[row.id],
-    /** Call after changing the answer. */
+    arrivedFlagged(row) {
+      const flags = ctx.review?.[block.id];
+      return typeof flags === 'object' && !!flags.rows?.[row.id];
+    },
     changed() {
       update();
       ctx.changed();
@@ -39,8 +91,8 @@ export function mount(block, answer, ctx) {
   const layout = LAYOUTS[view.layout];
 
   const container = layout.drawContainer(view);
-  const entries = []; // every row, in display order
-  const groups = []; // each subheading and the rows under it
+  const entries: TriageRowEntry[] = []; // every row, in display order
+  const groups: { head: HTMLElement; members: TriageRowEntry[] }[] = []; // each subheading and the rows under it
   for (const [name, rows] of groupRows(block.rows)) {
     const members = rows.map((row) => createRow(view, row, layout.drawRow));
     if (name) {
@@ -95,7 +147,7 @@ export function mount(block, answer, ctx) {
 }
 
 // Reset returns rows to the agent's suggestions; a row the agent changed in this revision stays flagged for review.
-function suggestedAction(row, view) {
+function suggestedAction(row: TriageRow, view: TriageView): AnswerField<Picked> {
   const hasSuggestion = row.default !== undefined;
   return {
     value: row.default ?? (view.multi ? [] : null),
@@ -107,12 +159,13 @@ function suggestedAction(row, view) {
 }
 
 /** [name, rows] pairs in order of first appearance. Rows without a group share the name ''. */
-function groupRows(rows) {
-  const groups = new Map();
+function groupRows(rows: TriageRow[]) {
+  const groups = new Map<string, TriageRow[]>();
   for (const row of rows) {
     const name = row.group ?? '';
-    if (!groups.has(name)) groups.set(name, []);
-    groups.get(name).push(row);
+    let members = groups.get(name);
+    if (!members) groups.set(name, (members = []));
+    members.push(row);
   }
   return [...groups.entries()];
 }

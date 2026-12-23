@@ -15,12 +15,30 @@ import {
   variantLabel,
 } from './state.ts';
 import { withKey } from './toolbar.ts';
+import type { Gallery } from './view.ts';
 
-export function createLightbox(gallery) {
-  const { state } = gallery;
-  let backdrop = null; // in the page only while open
-
+export interface Lightbox {
+  isOpen(): boolean;
+  contains(node: Node | null): boolean;
   /** Shows the current screenshot, or with `compare`, it and the next variant's. */
+  open(options?: { compare?: boolean }): void;
+  close(): void;
+  remove(): void;
+  /** Redraws if open. */
+  draw(): void;
+  focusClose(): void;
+  /** Focuses the note on the active screenshot. */
+  focusNote(): void;
+  /** Copies a note written elsewhere into its field here, unless that field is where it's being typed. */
+  showNote(key: string, text: string): void;
+  /** Keeps Tab inside the lightbox by wrapping at its first and last control. */
+  trapTab(event: KeyboardEvent): void;
+}
+
+export function createLightbox(gallery: Gallery): Lightbox {
+  const { state } = gallery;
+  let backdrop: HTMLElement | null = null; // in the page only while open
+
   function open({ compare = false } = {}) {
     gallery.notes.close({ returnFocus: false });
     state.comparing = false;
@@ -44,10 +62,9 @@ export function createLightbox(gallery) {
     backdrop = null;
   }
 
-  /** Redraws if open. */
   function draw() {
     if (!backdrop) return;
-    const focusKey = document.activeElement?.dataset.focusKey;
+    const focusKey = (document.activeElement as HTMLElement | null)?.dataset.focusKey;
     const box = el('div', 'lightbox-modal');
     box.append(drawTopBar(gallery), drawStage(gallery), drawFilmstrip(gallery));
     backdrop.replaceChildren(box);
@@ -56,27 +73,27 @@ export function createLightbox(gallery) {
   }
 
   function focusClose() {
-    backdrop?.querySelector('[data-lb-close]')?.focus();
+    backdrop?.querySelector<HTMLElement>('[data-lb-close]')?.focus();
   }
 
-  /** Focuses the note on the active screenshot. */
   function focusNote() {
-    backdrop?.querySelector('[data-lb-active]')?.focus();
+    backdrop?.querySelector<HTMLElement>('[data-lb-active]')?.focus();
   }
 
-  /** Copies a note written elsewhere into its field here, unless that field is where it's being typed. */
-  function showNote(key, text) {
-    for (const input of backdrop?.querySelectorAll('.lb-note-input') || [])
+  function showNote(key: string, text: string) {
+    for (const input of backdrop?.querySelectorAll<HTMLInputElement>('.lb-note-input') || [])
       if (input.dataset.cellKey === key && input !== document.activeElement) input.value = text;
   }
 
-  /** Keeps Tab inside the lightbox by wrapping at its first and last control. */
-  function trapTab(event) {
+  function trapTab(event: KeyboardEvent) {
+    if (!backdrop) return; // only called while open
     const controls = [
-      ...backdrop.querySelectorAll('button:not(:disabled),input:not(:disabled),select:not(:disabled)'),
+      ...backdrop.querySelectorAll<HTMLElement>(
+        'button:not(:disabled),input:not(:disabled),select:not(:disabled)',
+      ),
     ];
     const [from, to] = event.shiftKey ? [controls[0], controls.at(-1)] : [controls.at(-1), controls[0]];
-    if (document.activeElement !== from) return;
+    if (document.activeElement !== from || !to) return;
     event.preventDefault();
     to.focus();
   }
@@ -95,7 +112,7 @@ export function createLightbox(gallery) {
   };
 }
 
-function drawBackdrop(onClose) {
+function drawBackdrop(onClose: () => void) {
   const backdrop = el('div', 'lightbox-backdrop open');
   backdrop.setAttribute('role', 'dialog');
   backdrop.setAttribute('aria-modal', 'true');
@@ -106,7 +123,7 @@ function drawBackdrop(onClose) {
   return backdrop;
 }
 
-function drawTopBar(gallery) {
+function drawTopBar(gallery: Gallery) {
   const { state } = gallery;
   const screen = state.screens[state.screenIndex];
   const current = variantLabel(state, state.variantIndex);
@@ -126,7 +143,7 @@ function drawTopBar(gallery) {
 }
 
 /** Chooses the variant that stays put on the left while arrows move the other. */
-function drawPinnedSelect({ state, lightbox }) {
+function drawPinnedSelect({ state, lightbox }: Gallery) {
   const select = el('select', 'select-quiet');
   select.setAttribute('aria-label', 'Pinned baseline variant');
   select.dataset.focusKey = 'pin';
@@ -144,7 +161,7 @@ function drawPinnedSelect({ state, lightbox }) {
   return select;
 }
 
-function drawActions(gallery) {
+function drawActions(gallery: Gallery) {
   const { state, ctx, lightbox } = gallery;
   const compareButton = button('Compare 2-Up', gallery.toggleComparing, 'btn btn-quiet');
   withKey(compareButton, 'C');
@@ -167,7 +184,7 @@ function drawActions(gallery) {
   return [compareButton, fitButton, selectButton, closeButton];
 }
 
-function drawStage(gallery) {
+function drawStage(gallery: Gallery) {
   const { comparing, pinnedIndex, variantIndex } = gallery.state;
   const shown = comparing ? [pinnedIndex, variantIndex] : [variantIndex];
   const stage = el('div', 'lb-stage');
@@ -176,7 +193,7 @@ function drawStage(gallery) {
 }
 
 /** One screenshot with its own Select button and note. */
-function drawPane(gallery, index) {
+function drawPane(gallery: Gallery, index: number) {
   const { state } = gallery;
   const isPinned = state.comparing && index === state.pinnedIndex;
   const head = el('div', 'lb-pane-head');
@@ -198,7 +215,7 @@ function drawPane(gallery, index) {
   return pane;
 }
 
-function drawPanePickButton(gallery, index) {
+function drawPanePickButton(gallery: Gallery, index: number) {
   const picked = showsAsPicked(gallery, variantAt(gallery.state, index).id);
   const pickButton = button(picked ? 'Selected' : 'Select', () => gallery.pick(index), 'pick-btn');
   pickButton.setAttribute('aria-label', `${pickButton.textContent} ${variantLabel(gallery.state, index)}`);
@@ -209,7 +226,7 @@ function drawPanePickButton(gallery, index) {
   return pickButton;
 }
 
-function drawPaneNote({ state, ctx, notes, lightbox }, index) {
+function drawPaneNote({ state, ctx, notes, lightbox }: Gallery, index: number) {
   const key = cellKey(state, index);
   const label = `Note on ${shotLabel(state, index, state.screenIndex)}`;
   const input = textField('lb-note-input', {
@@ -236,8 +253,14 @@ function drawPaneNote({ state, ctx, notes, lightbox }, index) {
 }
 
 /** Along the bottom: jump to any screen or variant. */
-function drawFilmstrip({ state, lightbox }) {
-  const jumpButton = (text, className, focusKey, field, index) => {
+function drawFilmstrip({ state, lightbox }: Gallery) {
+  const jumpButton = (
+    text: string,
+    className: string,
+    focusKey: string,
+    field: 'screenIndex' | 'variantIndex',
+    index: number,
+  ) => {
     const isCurrent = index === state[field];
     const goThere = () => {
       state[field] = index;

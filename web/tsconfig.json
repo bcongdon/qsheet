@@ -16,8 +16,8 @@
     "types": ["node"],
     "typeRoots": ["./node_modules/@types"],
     "skipLibCheck": true,
-    // The packages are in web/node_modules, which files outside web/ don't see.
-    "paths": { "*": ["./node_modules/*", "./node_modules/@types/*"] }
+    // Tests are outside web/, where the packages are.
+    "paths": { "playwright-core": ["./node_modules/playwright-core/index.d.ts"] }
   },
   "include": [
     "../cli",

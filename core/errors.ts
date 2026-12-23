@@ -15,5 +15,5 @@ export const messageOf = (error: unknown): string => (error instanceof Error ? e
 export function errorField(error: unknown, field: 'code'): string | undefined;
 export function errorField(error: unknown, field: 'statusCode' | 'status'): number | undefined;
 export function errorField(error: unknown, field: string): unknown {
-  return error instanceof Error ? (error as unknown as Record<string, unknown>)[field] : undefined;
+  return error instanceof Error ? (error as Error & Record<string, unknown>)[field] : undefined;
 }

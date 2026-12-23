@@ -4,11 +4,14 @@ import { el } from '../../web/src/dom.ts';
 import { reviewHint } from '../../web/src/answer-ui.ts';
 import { columnClass, inlineMarkdown, renderCell, withoutMarkdown } from './cells.ts';
 import { extrasLine } from './row-extras.ts';
+import type { TriageAction } from './schema.ts';
+import type { DrawnRow, RowParts, TriageView } from './view.ts';
 
-const isMatrix = (view) => view.layout === 'matrix';
-const columnCount = (view) => view.columns.length + (isMatrix(view) ? view.block.actions.length : 1);
+const isMatrix = (view: TriageView) => view.layout === 'matrix';
+const columnCount = (view: TriageView) =>
+  view.columns.length + (isMatrix(view) ? view.block.actions.length : 1);
 
-export function drawContainer(view) {
+export function drawContainer(view: TriageView) {
   const table = el('table', 'triage-table');
   const head = el('thead');
   const headRow = el('tr');
@@ -22,14 +25,15 @@ export function drawContainer(view) {
   table.addEventListener(
     'click',
     (event) => {
-      if (event.target.closest('a') && event.target.closest('.matrix-opt')) event.stopPropagation();
+      const target = event.target as Element;
+      if (target.closest('a') && target.closest('.matrix-opt')) event.stopPropagation();
     },
     true,
   );
   return table;
 }
 
-export function drawGroupHead(view, name) {
+export function drawGroupHead(view: TriageView, name: string) {
   const head = el('tbody', 'triage-group');
   const headRow = el('tr');
   const cell = el('th', '', name);
@@ -41,7 +45,7 @@ export function drawGroupHead(view, name) {
 }
 
 /** A row is its own <tbody>, so its main line and the line under it hide, hover and focus as one. */
-export function drawRow(view, parts) {
+export function drawRow(view: TriageView, parts: RowParts): DrawnRow {
   const { row, note, rationale, detail, flagged } = parts;
   const node = el('tbody', 'triage-row');
   const main = el('tr', 'triage-main');
@@ -64,21 +68,21 @@ export function drawRow(view, parts) {
   }
   // A matrix row with nothing under it keeps its note under the row's title cell.
   if (note && isMatrix(view)) {
-    const titleCell = main.querySelector('td:not(.col-number):not(.col-option)') || main.firstChild;
-    titleCell.append(note.slot);
+    const titleCell = main.querySelector('td:not(.col-number):not(.col-option)') || main.firstElementChild;
+    titleCell?.append(note.slot);
   }
   return { node, syncReview: null };
 }
 
 // Table layout: the note sits with the actions it qualifies.
-function drawActionCell({ note, actionGroup }) {
+function drawActionCell({ note, actionGroup }: RowParts) {
   const cell = el('td', 'col-action');
   cell.append(actionGroup());
   if (note) cell.append(note.slot);
   return cell;
 }
 
-function drawMatrixOption(view, { row, optionButton }, action) {
+function drawMatrixOption(view: TriageView, { row, optionButton }: RowParts, action: TriageAction) {
   const cell = el('td', 'col-option');
   const option = optionButton(action, 'matrix-opt', '');
   const text = row.options?.[action.value];
@@ -91,7 +95,7 @@ function drawMatrixOption(view, { row, optionButton }, action) {
 }
 
 /** The full-width line under a row, for its detail, review hint and rationale. */
-function drawSubRow(view, { note, rationale, detail, flagged, actionAnswer }) {
+function drawSubRow(view: TriageView, { note, rationale, detail, flagged, actionAnswer }: RowParts) {
   const subRow = el('tr', 'triage-sub-row');
   const cell = el('td');
   const wrap = el('div', 'triage-sub');

@@ -1,10 +1,16 @@
 // One screenshot: the image itself, used by the grid and the lightbox, and its tile in the grid.
 import { el } from '../../web/src/dom.ts';
 import { reserveSpace } from '../../web/src/markdown.ts';
+import type { Gallery } from './view.ts';
 import { cellKey, moveTo, shotLabel, variantAt } from './state.ts';
 
 /** The image, or "Not captured" if the author gave none for this screen. */
-export function drawImage({ state, ctx }, variantIndex, screenIndex, { lazy }) {
+export function drawImage(
+  { state, ctx }: Pick<Gallery, 'state' | 'ctx'>,
+  variantIndex: number,
+  screenIndex: number,
+  { lazy }: { lazy: boolean },
+) {
   const variant = variantAt(state, variantIndex);
   const screen = state.screens[screenIndex];
   const source = state.isMatrix ? variant.images[screen.id] : variant.src;
@@ -22,19 +28,19 @@ export function drawImage({ state, ctx }, variantIndex, screenIndex, { lazy }) {
 }
 
 // Images copied into the store are at /c/…, which moves when qsheet is served under a path.
-const withBasePath = (source, basePath) =>
+const withBasePath = (source: string, basePath: string | undefined) =>
   basePath && source.startsWith('/c/') ? basePath + source : source;
 
 /** A screenshot in the grid: focusing it makes it current, clicking it opens the lightbox. */
-export function drawTile(gallery, variantIndex, screenIndex) {
+export function drawTile(gallery: Gallery, variantIndex: number, screenIndex: number) {
   const { state } = gallery;
   const key = cellKey(state, variantIndex, screenIndex);
   const card = el('div', 'shot-card');
   card.tabIndex = 0;
   card.setAttribute('role', 'button');
   card.setAttribute('aria-label', shotLabel(state, variantIndex, screenIndex));
-  card.dataset.cellRow = screenIndex;
-  card.dataset.cellCol = variantIndex;
+  card.dataset.cellRow = String(screenIndex);
+  card.dataset.cellCol = String(variantIndex);
   card.dataset.cellKey = key;
   card.dataset.focusKey = `cell:${key}`;
   const frame = el('div', 'shot-frame');

@@ -11,14 +11,16 @@ import {
   syncOption,
   textField,
 } from '../../web/src/answer-ui.ts';
+import type { ViewContext } from '../../web/src/types.ts';
+import type { ChoiceAnswer, ChoiceBlock, ChoiceOption } from './schema.ts';
 
-const OTHER = { value: 'other', label: 'Other' };
+const OTHER: ChoiceOption = { value: 'other', label: 'Other' };
 
 /**
  * Draws the question once and returns its element. `answer` is the live answer: change it in place, redraw what
  * depends on it (`update`), then call `ctx.changed()` so the page saves it.
  */
-export function mount(block, answer, ctx) {
+export function mount(block: ChoiceBlock, answer: ChoiceAnswer, ctx: ViewContext): HTMLElement {
   const multi = block.mode === 'multi';
   const chips = block.layout === 'chips';
   const optionClass = chips ? 'choice-chip' : 'radio-row';
@@ -50,7 +52,7 @@ export function mount(block, answer, ctx) {
   update();
   return section;
 
-  function drawOption(option) {
+  function drawOption(option: ChoiceOption) {
     const optionButton = button('', () => pick(option.value), optionClass);
     optionButton.setAttribute('role', multi ? 'checkbox' : 'radio');
     optionButton.dataset.value = option.value;
@@ -78,7 +80,7 @@ export function mount(block, answer, ctx) {
     });
   }
 
-  function pick(value) {
+  function pick(value: string) {
     if (ctx.readonly) return;
     pickOption(answer, value, { multi, suggestion: block.default });
     update();
@@ -91,10 +93,10 @@ export function mount(block, answer, ctx) {
     syncReview();
     for (const [index, option] of options.entries())
       syncOption(optionButtons[index], optionClass, answer, option.value, ctx.readonly);
-    otherField?.parentElement.classList.toggle('is-active', !!activeClass(answer, 'other'));
+    otherField?.parentElement?.classList.toggle('is-active', !!activeClass(answer, 'other'));
   }
 
-  function onKeydown(event) {
+  function onKeydown(event: KeyboardEvent) {
     if (notAShortcut(event)) return;
     if (event.key === 'o' && otherField) {
       event.preventDefault();
@@ -107,7 +109,7 @@ export function mount(block, answer, ctx) {
     event.preventDefault();
     // Arrows only move focus, wrapping at the ends; Space or Enter picks.
     const count = optionButtons.length;
-    const current = optionButtons.indexOf(document.activeElement);
+    const current = optionButtons.findIndex((node) => node === document.activeElement);
     optionButtons[(current + (back ? -1 : 1) + count) % count].focus();
   }
 }

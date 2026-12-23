@@ -1,17 +1,73 @@
 // Compare pictures and pick a favourite. With `rows` it is a matrix of screens by variants; without, a grid.
 // `value` is a variant's ID, or a list of them when `mode: multi`. Notes are kept beside it.
-import { answerField } from '../../core/answers.ts';
-import { carryValue, defineBlock, isPick } from '../../core/block.ts';
+import type { Check } from '../../core/check.ts';
+import { answerField, type Picked } from '../../core/answers.ts';
+import { carryValue, defineBlock, isPick, type ImageRef, type ValueAnswer } from '../../core/block.ts';
+import type { Block } from '../../core/types.ts';
 
-const isMulti = (block) => block.mode === 'multi';
-const variantIds = (block) => block.variants.map((variant) => variant.id);
-const isValidValue = (block, value) => isPick(value, variantIds(block), isMulti(block));
+/** A screen: one row of a matrix. */
+export interface Screen {
+  id: string;
+  label: string;
+  description?: string;
+}
 
-function validateMatrix(block, check) {
+export interface Variant {
+  id: string;
+  label: string;
+  /** The image of a plain gallery. Only there when the block has no `rows`. */
+  src: string;
+  /** The images of a matrix, by screen ID. Only there when the block has `rows`. */
+  images: Record<string, string>;
+  subtitle?: string;
+  caption?: string;
+  meta?: Record<string, unknown>;
+}
+
+export type Density = 'compact' | 'medium' | 'large';
+
+export interface GalleryBlock extends Block {
+  variants: Variant[];
+  /** The screens. Present for a matrix. */
+  rows?: Screen[];
+  prompt?: string;
+  mode?: 'single' | 'multi';
+  density?: Density;
+  default_axis?: 'variants_as_columns' | 'screens_as_columns';
+  default?: Picked;
+  /** Plain galleries only: how many cards per row. */
+  columns?: number;
+  blind?: boolean;
+  /** Lets the user switch blind labels off. */
+  allow_unblind?: boolean;
+  allow_cell_notes?: boolean;
+  allow_variant_notes?: boolean;
+  allow_overall_note?: boolean;
+  /** Set by `prepare` in view.ts: the shuffled variant IDs for a blind gallery. */
+  _blindOrder?: string[];
+}
+
+export interface GalleryAnswer extends ValueAnswer<Picked> {
+  layout: 'matrix' | 'grid';
+  /** By variant ID. */
+  variant_notes: Record<string, string>;
+  /** By `variant:screen`. Matrix galleries, or where the block allows them. */
+  cell_notes?: Record<string, string>;
+  overall_note: string;
+  /** Variant IDs in the order a blind gallery showed them. */
+  blind_order?: string[];
+}
+
+const isMulti = (block: GalleryBlock) => block.mode === 'multi';
+const variantIds = (block: GalleryBlock) => block.variants.map((variant) => variant.id);
+const isValidValue = (block: GalleryBlock, value: unknown) =>
+  isPick(value, variantIds(block), isMulti(block));
+
+function validateMatrix(block: GalleryBlock, rows: Screen[], check: Check) {
   check.list(block, 'rows');
-  check.uniqueIds(block.rows, 'id', 'row');
-  for (const row of block.rows) check.text(row, 'label');
-  const rowIds = block.rows.map((row) => row.id);
+  check.uniqueIds(rows, 'id', 'row');
+  for (const row of rows) check.text(row, 'label');
+  const rowIds = rows.map((row) => row.id);
   for (const variant of block.variants) {
     check.mapping(
       variant,
@@ -28,19 +84,19 @@ function validateMatrix(block, check) {
   }
 }
 
-const keepKeys = (notes, keys) =>
+const keepKeys = (notes: Record<string, string> | undefined, keys: Set<string>) =>
   Object.fromEntries(Object.entries(notes || {}).filter(([key]) => keys.has(key)));
 
 /** Without rows, a variant's one image counts as a row with this ID. */
 export const ONLY_ROW = 'image';
 
 /** Cell notes are keyed `variant:row`. */
-const cellKeys = (block) =>
+const cellKeys = (block: GalleryBlock) =>
   block.variants.flatMap((variant) =>
     (block.rows ?? [{ id: ONLY_ROW }]).map((row) => `${variant.id}:${row.id}`),
   );
 
-function imageRef(object, key) {
+function imageRef<Key extends string>(object: Record<Key, string>, key: Key): ImageRef {
   return {
     get: () => object[key],
     set: (src) => {
@@ -49,7 +105,7 @@ function imageRef(object, key) {
   };
 }
 
-export default defineBlock({
+export default defineBlock<GalleryBlock, GalleryAnswer>({
   type: 'gallery',
 
   example: `id: icon
@@ -64,7 +120,7 @@ variants:
     check.oneOf(block, 'mode', ['single', 'multi']);
     check.oneOf(block, 'density', ['compact', 'medium', 'large']);
     check.oneOf(block, 'default_axis', ['variants_as_columns', 'screens_as_columns']);
-    if (block.rows !== undefined) validateMatrix(block, check);
+    if (block.rows !== undefined) validateMatrix(block, block.rows, check);
     else for (const variant of block.variants) check.text(variant, 'src');
     check.defaultWithin(block, variantIds(block), isMulti(block));
     block.allow_cell_notes ??= !!block.rows;

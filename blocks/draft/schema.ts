@@ -1,10 +1,28 @@
 // Text the user can edit. `value` is the whole text and `edited` whether it differs from the suggestion.
 import { answerField, equal } from '../../core/answers.ts';
-import { acceptValue, defineBlock } from '../../core/block.ts';
+import { acceptValue, defineBlock, type ValueAnswer } from '../../core/block.ts';
+import type { Block } from '../../core/types.ts';
 
-const isValidValue = (block, value) => value === null || value === undefined || typeof value === 'string';
+export interface DraftBlock extends Block {
+  label: string;
+  /** The agent's text. */
+  default?: string;
+  format?: 'plain' | 'markdown';
+  preview?: 'none' | 'tabs' | 'split';
+  /** How many lines tall the editor starts. */
+  rows?: number;
+  placeholder?: string;
+  copy_button?: boolean;
+}
 
-export default defineBlock({
+export interface DraftAnswer extends ValueAnswer<string> {
+  edited: boolean;
+}
+
+const isValidValue = (_block: DraftBlock, value: unknown) =>
+  value === null || value === undefined || typeof value === 'string';
+
+export default defineBlock<DraftBlock, DraftAnswer>({
   type: 'draft',
 
   example: `id: reply

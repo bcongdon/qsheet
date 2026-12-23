@@ -6,7 +6,7 @@ export const PACKAGE_ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.
 const CODE_FOLDERS = ['cli', 'core', 'blocks', 'dist'];
 
 /** Changes whenever a file the daemon runs or serves does, which the version only does at a release. */
-export function buildId() {
+export function buildId(): string {
   let latest = 0;
   let count = 0;
   for (const folder of CODE_FOLDERS)
@@ -21,4 +21,6 @@ export function buildId() {
   return `${count}-${Math.round(latest)}`;
 }
 
-export const VERSION = JSON.parse(fs.readFileSync(path.join(PACKAGE_ROOT, 'package.json'), 'utf8')).version;
+export const VERSION: string = (
+  JSON.parse(fs.readFileSync(path.join(PACKAGE_ROOT, 'package.json'), 'utf8')) as { version: string }
+).version;

@@ -1,6 +1,15 @@
 import { normalizeAccent } from '../../core/accent.ts';
 import { el } from './dom.ts';
 
+/** Token names to CSS colors. */
+export type AccentTokens = Record<string, string>;
+
+interface Shift {
+  toward: string;
+  against: string;
+  ratio: number;
+}
+
 // One chosen color becomes every accent token in both themes. Its hue is kept; its lightness moves only as far
 // as it must for button labels and links to stay readable. Values are plain hex because Mermaid reads them.
 
@@ -8,10 +17,14 @@ const BLACK = '#000000';
 const WHITE = '#ffffff';
 const DARK_SHEET = '#181b22'; // --sheet in the dark theme
 
-/** `{ light, dark }`, each mapping token names to CSS colors, or null for the default accent. */
-export function accentTokens(value) {
+/** `{ light, dark }` for the accent, or null for the default accent. */
+export function accentTokens(value: unknown) {
   const color = normalizeAccent(value);
-  if (!color) return null;
+  return color ? themesOf(color) : null;
+}
+
+/** The same for a color already known to be six-digit hex. */
+export function themesOf(color: string) {
   const light = shiftUntilReadable(color, { toward: BLACK, against: WHITE, ratio: 4.9 });
   const dark = shiftUntilReadable(color, { toward: WHITE, against: DARK_SHEET, ratio: 6 });
   return {
@@ -37,7 +50,7 @@ export function accentTokens(value) {
 }
 
 /** Overrides the accent tokens from tokens.css, or restores them when `value` is the default. */
-export function applyAccent(value) {
+export function applyAccent(value: unknown) {
   document.querySelector('#accentTokens')?.remove();
   const themes = accentTokens(value);
   if (!themes) return;
@@ -48,12 +61,28 @@ export function applyAccent(value) {
 }
 
 /** The WCAG contrast ratio between two hex colors. */
-export function contrast(a, b) {
+export function contrast(a: string, b: string) {
   const [darker, lighter] = [luminance(a), luminance(b)].sort((x, y) => x - y);
   return (lighter + 0.05) / (darker + 0.05);
 }
 
-function tokens({ solid, hover, text, onSolid, sheet, softAmount, ringOpacity }) {
+function tokens({
+  solid,
+  hover,
+  text,
+  onSolid,
+  sheet,
+  softAmount,
+  ringOpacity,
+}: {
+  solid: string;
+  hover: string;
+  text: string;
+  onSolid: string;
+  sheet: string;
+  softAmount: number;
+  ringOpacity: number;
+}): AccentTokens {
   return {
     accent: solid,
     'accent-hover': hover,
@@ -65,14 +94,14 @@ function tokens({ solid, hover, text, onSolid, sheet, softAmount, ringOpacity })
   };
 }
 
-function declarations(set) {
+function declarations(set: AccentTokens) {
   return Object.entries(set)
     .map(([name, value]) => `--${name}:${value}`)
     .join(';');
 }
 
 /** Moves `color` toward black or white in small steps until it reaches the contrast ratio. */
-function shiftUntilReadable(color, { toward, against, ratio }) {
+function shiftUntilReadable(color: string, { toward, against, ratio }: Shift) {
   const steps = 50;
   for (let step = 0; step <= steps; step++) {
     const shifted = mix(color, toward, step / steps);
@@ -81,23 +110,23 @@ function shiftUntilReadable(color, { toward, against, ratio }) {
   return toward;
 }
 
-function mix(from, to, amount) {
+function mix(from: string, to: string, amount: number) {
   const target = channels(to);
   const mixed = channels(from).map((channel, i) => channel + (target[i] - channel) * amount);
   return `#${mixed.map(hexPair).join('')}`;
 }
 
-function channels(hex) {
+function channels(hex: string) {
   return [1, 3, 5].map((start) => parseInt(hex.slice(start, start + 2), 16));
 }
 
-function hexPair(channel) {
+function hexPair(channel: number) {
   return Math.round(Math.max(0, Math.min(255, channel)))
     .toString(16)
     .padStart(2, '0');
 }
 
-function luminance(hex) {
+function luminance(hex: string) {
   const [r, g, b] = channels(hex).map((channel) => {
     const value = channel / 255;
     return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;

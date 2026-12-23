@@ -1,9 +1,25 @@
 // The author's own widget, in a sandboxed frame. `value` is whatever JSON it passes to qsheet.setValue().
 import { answerField } from '../../core/answers.ts';
-import { acceptValue, defineBlock, fitsAnswerLimit, isAnyJSON } from '../../core/block.ts';
+import { acceptValue, defineBlock, fitsAnswerLimit, isAnyJSON, type ValueAnswer } from '../../core/block.ts';
 import { badRequest } from '../../core/errors.ts';
+import type { Block, JSONValue } from '../../core/types.ts';
 
-export default defineBlock({
+export interface HtmlBlock extends Block {
+  label?: string;
+  /** The widget's starting value. */
+  default?: JSONValue;
+  /** The author's HTML. Taken from `default` when it is a string and there is no body. */
+  body?: string;
+  /** The frame's starting height in pixels. */
+  height?: number;
+}
+
+export interface HtmlAnswer extends ValueAnswer<JSONValue> {
+  /** What the widget passed to qsheet.setValue() as its second argument. */
+  meta?: JSONValue;
+}
+
+export default defineBlock<HtmlBlock, HtmlAnswer>({
   type: 'html',
 
   example: `id: threshold

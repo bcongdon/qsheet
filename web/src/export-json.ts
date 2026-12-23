@@ -1,6 +1,8 @@
-const toText = (payload) => JSON.stringify(payload, null, 2);
+import type { CanvasResponse } from '../../core/types.ts';
 
-export async function copyJSON(payload) {
+const toText = (payload: CanvasResponse | null) => JSON.stringify(payload, null, 2);
+
+export async function copyJSON(payload: CanvasResponse | null) {
   const text = toText(payload);
   if (navigator.clipboard?.writeText) return navigator.clipboard.writeText(text);
   // The clipboard API needs HTTPS or localhost, so a plain-HTTP address gets the old way.
@@ -14,7 +16,7 @@ export async function copyJSON(payload) {
   textarea.remove();
 }
 
-export function downloadJSON(payload) {
+export function downloadJSON(payload: CanvasResponse) {
   const file = new Blob([`${toText(payload)}\n`], { type: 'application/json' });
   const url = URL.createObjectURL(file);
   const link = document.createElement('a');

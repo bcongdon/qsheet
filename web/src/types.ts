@@ -35,7 +35,7 @@ export interface ViewContext {
 export interface BlockView<B extends Block = Block, A = unknown> {
   mount(block: B, answer: A, ctx: ViewContext): HTMLElement;
   /** Work that has to finish before the page is drawn. */
-  prepare?(boot: Boot): Promise<void>;
+  prepare?(boot: CanvasBoot): Promise<void>;
   /** Whether the block takes over the window when it is the only thing on the page. */
   fillsPage?(block: B): boolean;
 }

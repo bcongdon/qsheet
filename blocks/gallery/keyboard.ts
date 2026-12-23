@@ -3,13 +3,14 @@ import { inputFocus } from '../../web/src/dom.ts';
 import { notAShortcut } from '../../web/src/answer-ui.ts';
 import { avoidPinned, stepScreen, stepVariant } from './state.ts';
 import { DENSITIES } from './toolbar.ts';
+import type { Gallery } from './view.ts';
 
 // The galleries on the page, in order. They share one listener so that a key press reaches only one of them.
-const galleries = new Set();
-let lastFocused = null;
+const galleries = new Set<Gallery>();
+let lastFocused: Gallery | null = null;
 
 /** Listens on the document so shortcuts work with nothing focused, and in the lightbox, which is outside the block. */
-export function listenForKeys(gallery) {
+export function listenForKeys(gallery: Gallery) {
   galleries.add(gallery);
   gallery.section.addEventListener('focusin', () => {
     lastFocused = gallery;
@@ -17,7 +18,7 @@ export function listenForKeys(gallery) {
   document.addEventListener('keydown', onKeydown); // adding the same listener again does nothing
 }
 
-function onKeydown(event) {
+function onKeydown(event: KeyboardEvent) {
   forgetReplaced();
   const gallery = galleryInUse();
   if (gallery) handleKey(gallery, event);
@@ -48,13 +49,13 @@ function galleryInUse() {
 }
 
 /** Whether any of its images show between the page's top bar and footer. */
-function isInView({ section, grid }) {
+function isInView({ section, grid }: Gallery) {
   const images = grid.node.getBoundingClientRect();
-  const page = section.closest('.workspace-scroll').getBoundingClientRect();
+  const page = (section.closest('.workspace-scroll') as Element).getBoundingClientRect();
   return images.bottom > page.top && images.top < page.bottom;
 }
 
-function handleKey(gallery, event) {
+function handleKey(gallery: Gallery, event: KeyboardEvent) {
   const { lightbox } = gallery;
   const active = document.activeElement;
 
@@ -77,12 +78,13 @@ function handleKey(gallery, event) {
 }
 
 /** What a key does right now, or undefined to leave it to the browser. */
-function shortcutFor(gallery, key, active) {
+function shortcutFor(gallery: Gallery, key: string, active: Element | null) {
   const { state, ctx, lightbox, notes } = gallery;
   const isOpen = lightbox.isOpen();
   const onScreenshot = active?.classList.contains('shot-card');
   // Enter on a button or menu in the lightbox works that control instead of picking.
-  const enterPicks = onScreenshot || (isOpen && !['BUTTON', 'SELECT'].includes(active?.tagName));
+  const controlTags: (string | undefined)[] = ['BUTTON', 'SELECT'];
+  const enterPicks = onScreenshot || (isOpen && !controlTags.includes(active?.tagName));
 
   switch (key.toLowerCase()) {
     case 'arrowleft':
@@ -117,19 +119,19 @@ function shortcutFor(gallery, key, active) {
   }
 }
 
-function moveVariant(gallery, step) {
+function moveVariant(gallery: Gallery, step: number) {
   const { state, lightbox } = gallery;
   stepVariant(state, step);
   if (lightbox.isOpen() && state.comparing) avoidPinned(state, step);
   showCurrent(gallery);
 }
 
-function moveScreen(gallery, step) {
+function moveScreen(gallery: Gallery, step: number) {
   stepScreen(gallery.state, step);
   showCurrent(gallery);
 }
 
-function showCurrent({ lightbox, grid }) {
+function showCurrent({ lightbox, grid }: Gallery) {
   if (lightbox.isOpen()) lightbox.draw();
   else {
     grid.markCurrent();

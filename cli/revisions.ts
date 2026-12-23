@@ -1,10 +1,16 @@
 // What happens to a person's answers and notes when the agent publishes a new revision.
 import { schemas } from '../blocks/schemas.ts';
 import { initialBlocks, listReviewFlags, reviewFlags } from '../core/form.ts';
+import type { Annotation, Answers, CanvasDocument, Draft, FormAnswers, RevisionDiff } from '../core/types.ts';
 import { diffProse } from './prose-diff.ts';
 
 /** The answers to start a revision with. `saved` are the earlier answers and `revision` the one they are from. */
-function carryBlocks(oldDocument, document, saved, revision) {
+function carryBlocks(
+  oldDocument: CanvasDocument,
+  document: CanvasDocument,
+  saved: Answers,
+  revision: number,
+): Answers {
   const blocks = initialBlocks(document);
   for (const block of document.blocks) {
     const oldBlock = oldDocument.blocks.find((old) => old.id === block.id && old.type === block.type);
@@ -19,7 +25,12 @@ function carryBlocks(oldDocument, document, saved, revision) {
 }
 
 /** Keep each annotation by the text it quotes, even if that moved, and flag it when the text around it changed. */
-function carryAnnotation(annotation, oldDocument, document, revision) {
+function carryAnnotation(
+  annotation: Annotation,
+  oldDocument: CanvasDocument,
+  document: CanvasDocument,
+  revision: number,
+): Annotation {
   const { block_id: blockId, quote } = annotation;
   const old = oldDocument.prose.find((segment) => segment.block_id === blockId);
   const target =
@@ -39,9 +50,21 @@ function carryAnnotation(annotation, oldDocument, document, revision) {
 }
 
 /** The draft and the diff of revision `revision`. `saved` is the draft or submission of the one before it. */
-export function reviseDraft({ oldDocument, document, saved, revision, note }) {
+export function reviseDraft({
+  oldDocument,
+  document,
+  saved,
+  revision,
+  note,
+}: {
+  oldDocument: CanvasDocument;
+  document: CanvasDocument;
+  saved: Partial<FormAnswers>;
+  revision: number;
+  note?: string;
+}): { draft: Draft; diff: RevisionDiff } {
   const blocks = carryBlocks(oldDocument, document, saved.blocks || {}, revision - 1);
-  const draft = {
+  const draft: Draft = {
     rev: revision,
     updatedAt: new Date().toISOString(),
     blocks,
@@ -50,7 +73,7 @@ export function reviseDraft({ oldDocument, document, saved, revision, note }) {
     ),
     general_note: saved.general_note || '',
   };
-  const diff = {
+  const diff: RevisionDiff = {
     from: revision - 1,
     to: revision,
     note: note || '',

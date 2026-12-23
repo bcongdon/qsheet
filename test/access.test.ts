@@ -1,6 +1,7 @@
 // The page without a mouse, without a screen, and on paper.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import type { Page } from 'playwright-core';
 import { browserFixture } from './browser-helper.ts';
 import { contrast } from '../web/src/accent.ts';
 
@@ -19,7 +20,8 @@ options:
   - { value: park, label: The park }
 \`\`\`
 `;
-const focused = (page) => page.evaluate(() => document.activeElement.className || document.activeElement.id);
+const focused = (page: Page) =>
+  page.evaluate(() => document.activeElement!.className || document.activeElement!.id);
 
 test(
   'titles name the canvas, and the keyboard scrolls the page from the start',
@@ -29,7 +31,7 @@ test(
     assert.match(await page.title(), / · qsheet$/);
     assert.notEqual(await page.title(), 'Inbox · qsheet');
     await page.keyboard.press('PageDown');
-    await page.waitForFunction(() => document.querySelector('#workspace').scrollTop > 100);
+    await page.waitForFunction(() => document.querySelector('#workspace')!.scrollTop > 100);
     await page.goto(base + '/');
     assert.equal(await page.title(), 'Inbox · qsheet');
   },
@@ -62,13 +64,16 @@ test('shortcuts stop at an open dialog, and the drawer keeps the keyboard', { ti
   await page.keyboard.press('Escape');
 
   await page.keyboard.press('p');
-  assert.equal(await page.locator('.app-shell').evaluate((shell) => shell.inert), true);
+  assert.equal(await page.locator('.app-shell').evaluate<boolean, HTMLElement>((shell) => shell.inert), true);
   for (let presses = 0; presses < 8; presses++) {
     await page.keyboard.press('Tab');
-    assert.equal(await page.evaluate(() => !!document.activeElement.closest('.app-shell')), false);
+    assert.equal(await page.evaluate(() => !!document.activeElement!.closest('.app-shell')), false);
   }
   await page.keyboard.press('Escape');
-  assert.equal(await page.locator('.app-shell').evaluate((shell) => shell.inert), false);
+  assert.equal(
+    await page.locator('.app-shell').evaluate<boolean, HTMLElement>((shell) => shell.inert),
+    false,
+  );
 });
 
 test('a new canvas leaves the keyboard where it was in the Inbox', { timeout: 60000 }, async (t) => {
@@ -79,7 +84,7 @@ test('a new canvas leaves the keyboard where it was in the Inbox', { timeout: 60
   await entry.focus();
   store.create('# Newcomer\n');
   await page.locator('.inbox-entry', { hasText: 'Newcomer' }).waitFor();
-  assert.equal(await page.evaluate(() => document.activeElement.getAttribute('href')), href);
+  assert.equal(await page.evaluate(() => document.activeElement!.getAttribute('href')), href);
 });
 
 test('every page prints, without the controls around it', { timeout: 60000 }, async (t) => {
@@ -89,7 +94,7 @@ test('every page prints, without the controls around it', { timeout: 60000 }, as
   assert.equal(await page.locator('.sticky-footer').isVisible(), false);
   const { page: height, sheet } = await page.evaluate(() => ({
     page: document.documentElement.scrollHeight,
-    sheet: document.querySelector('.sheet').scrollHeight,
+    sheet: document.querySelector('.sheet')!.scrollHeight,
   }));
   assert.ok(height >= sheet, `${height} of ${sheet}px`);
 });
@@ -99,7 +104,7 @@ test('on a phone, every column of a gallery can be scrolled to', { timeout: 6000
   await page.setViewportSize({ width: 390, height: 844 });
   const last = page.locator('.variant-col-head').last();
   await last.scrollIntoViewIfNeeded();
-  const box = await last.boundingBox();
+  const box = (await last.boundingBox())!;
   assert.ok(box.x + box.width <= 391, `ends at ${box.x + box.width}px`);
 });
 
@@ -130,7 +135,7 @@ test(
     await table.getByRole('button', { name: /^Modified/ }).click();
     const shown = await table
       .locator('.triage-row')
-      .evaluateAll((rows) => rows.filter((r) => r.offsetHeight).length);
+      .evaluateAll<number, HTMLElement>((rows) => rows.filter((r) => r.offsetHeight).length);
     assert.equal(shown, await table.locator('.triage-row:not([hidden])').count());
     await table.getByRole('button', { name: 'All', exact: true }).click();
 

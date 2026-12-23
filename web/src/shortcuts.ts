@@ -3,6 +3,23 @@ const EDITABLE = 'input,textarea,select,[contenteditable]:not([contenteditable="
 const OPEN_DIALOG = 'dialog[open],[role="dialog"][aria-modal="true"]';
 const isEditing = () => !!document.activeElement?.closest(EDITABLE);
 
+/** What the shortcuts act on. */
+interface ShortcutPage {
+  hasCanvas(): boolean;
+  sidebar: { coversPage(): boolean; toggle(): void };
+  drawer: { isOpen(): boolean; toggle(open?: boolean): void };
+  submitOrNext(): void;
+}
+
+interface Shortcut {
+  key: string;
+  with?: 'command' | 'anything';
+  when?: () => boolean;
+  run: () => void;
+  keepDefault?: boolean;
+  once?: boolean;
+}
+
 /**
  * The page's keyboard shortcuts. For each key press the first row whose key and conditions match runs, and only that
  * one. (Blocks and annotations handle their own keys, such as M to annotate, while they have focus.)
@@ -15,7 +32,7 @@ const isEditing = () => !!document.activeElement?.closest(EDITABLE);
  *   run    what it does; the browser's own action for the key is prevented unless `keepDefault`
  *   once   holding the key down doesn't repeat it
  */
-function shortcutTable({ hasCanvas, sidebar, drawer, submitOrNext }) {
+function shortcutTable({ hasCanvas, sidebar, drawer, submitOrNext }: ShortcutPage): Shortcut[] {
   return [
     { key: 'Enter', with: 'command', when: hasCanvas, run: submitOrNext, once: true },
     { key: 'Escape', with: 'anything', when: sidebar.coversPage, run: sidebar.toggle },
@@ -26,9 +43,9 @@ function shortcutTable({ hasCanvas, sidebar, drawer, submitOrNext }) {
   ];
 }
 
-const leaveField = () => document.activeElement.blur();
+const leaveField = () => (document.activeElement as HTMLElement).blur();
 
-export function installShortcuts(page) {
+export function installShortcuts(page: ShortcutPage) {
   const table = shortcutTable(page);
   window.addEventListener('keydown', (event) => {
     if (document.querySelector(OPEN_DIALOG)) return;
@@ -40,14 +57,14 @@ export function installShortcuts(page) {
   });
 }
 
-function matches(shortcut, event) {
+function matches(shortcut: Shortcut, event: KeyboardEvent) {
   // Autofill sends key events with no key.
   if (event.key?.toLowerCase() !== shortcut.key.toLowerCase()) return false;
   if (!modifiersMatch(shortcut.with, event)) return false;
   return !shortcut.when || shortcut.when();
 }
 
-function modifiersMatch(required, event) {
+function modifiersMatch(required: Shortcut['with'], event: KeyboardEvent) {
   const command = event.metaKey || event.ctrlKey;
   if (required === 'anything') return true;
   if (required === 'command') return command;

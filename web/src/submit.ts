@@ -1,5 +1,23 @@
+import type { SubmissionStatus } from '../../core/types.ts';
 import { button, el } from './dom.ts';
 import { missingRequired, response } from './model.ts';
+import { hasCanvas } from './page-state.ts';
+import type { Saving } from './saving.ts';
+import type { PageState, Wire } from './types.ts';
+
+/** What the submit part works on. */
+interface SubmitParts {
+  state: PageState;
+  wire: Wire;
+  saving: Saving;
+  workspace: HTMLElement;
+}
+
+interface SubmitHandlers {
+  onSubmitting(): void;
+  onStaticSubmit(): void;
+  onStatusChange(): Promise<void>;
+}
 
 /**
  * Submitting, dismissing and reopening this canvas, and the banner that asks for a missing answer.
@@ -7,8 +25,8 @@ import { missingRequired, response } from './model.ts';
  * `onStatusChange` (awaited) after the canvas is answered or reopened.
  */
 export function createSubmit(
-  { state, wire, saving, workspace },
-  { onSubmitting, onStaticSubmit, onStatusChange },
+  { state, wire, saving, workspace }: SubmitParts,
+  { onSubmitting, onStaticSubmit, onStatusChange }: SubmitHandlers,
 ) {
   const { boot } = state;
   const banner = el('div', 'error-banner validation-banner');
@@ -19,12 +37,15 @@ export function createSubmit(
     button('Submit anyway', () => submit({ allowMissing: true }), 'btn btn-quiet'),
   );
 
-  async function submit({ status = 'submitted', allowMissing = false } = {}) {
-    if (!state.model || state.readonly || state.submitting || state.newRevision) return;
+  async function submit({
+    status = 'submitted',
+    allowMissing = false,
+  }: { status?: SubmissionStatus; allowMissing?: boolean } = {}) {
+    if (!hasCanvas(state) || state.readonly || state.submitting || state.newRevision) return;
     saveOpenAnnotations(workspace);
     // An answer that looks missing here may have been given in another tab.
     await saving.catchUp();
-    const [missing] = allowMissing ? [] : missingRequired(boot.document, state.model);
+    const [missing] = allowMissing ? [] : missingRequired(state.boot.document, state.model);
     if (missing !== undefined) {
       banner.hidden = false;
       showMissingField(workspace, missing);
@@ -34,7 +55,7 @@ export function createSubmit(
     onSubmitting();
     try {
       await saving.finish();
-      const result = await wire.submit(response(boot, state.model, state.startedAt, status));
+      const result = await wire.submit(response(state.boot, state.model, state.startedAt, status));
       state.submission = result.submission || result;
       saving.markSubmitted();
       banner.hidden = true;
@@ -43,10 +64,10 @@ export function createSubmit(
         saving.setStatus('Submitted');
       } else {
         state.readonly = true;
-        boot.meta.status = status;
+        state.boot.meta.status = status;
         await onStatusChange();
         // Says what happened, to screen readers too, and is where the page now starts.
-        workspace.querySelector('.readonly-banner')?.focus();
+        workspace.querySelector<HTMLElement>('.readonly-banner')?.focus();
       }
     } catch (error) {
       saving.showError(error);
@@ -57,9 +78,10 @@ export function createSubmit(
   }
 
   async function reopen() {
+    if (!hasCanvas(state)) return;
     try {
       const meta = await wire.reopen();
-      boot.meta.status = meta.status || 'pending';
+      state.boot.meta.status = meta.status || 'pending';
       state.readonly = !!boot.readonly;
       state.submission = null;
       state.saveStatus = 'Reopened';
@@ -71,10 +93,10 @@ export function createSubmit(
 
   /** Take the outline and the banner away once the question they are about has an answer. */
   function clearAnswered() {
-    if (banner.hidden) return;
-    const missing = missingRequired(boot.document, state.model);
-    for (const block of workspace.querySelectorAll('.missing-field'))
-      if (!missing.includes(block.dataset.blockId)) block.classList.remove('missing-field');
+    if (banner.hidden || !hasCanvas(state)) return;
+    const missing = missingRequired(state.boot.document, state.model);
+    for (const block of workspace.querySelectorAll<HTMLElement>('.missing-field'))
+      if (!missing.includes(block.dataset.blockId ?? '')) block.classList.remove('missing-field');
     banner.hidden = !missing.length;
   }
 
@@ -88,15 +110,15 @@ export function createSubmit(
 }
 
 /** An annotation still being written is part of the review; keep it rather than dropping it. */
-function saveOpenAnnotations(workspace) {
-  for (const save of workspace.querySelectorAll('.annot-composer .btn-primary')) save.click();
+function saveOpenAnnotations(workspace: HTMLElement) {
+  for (const save of workspace.querySelectorAll<HTMLElement>('.annot-composer .btn-primary')) save.click();
 }
 
-function showMissingField(workspace, blockId) {
-  const block = workspace.querySelector(`[data-block-id="${CSS.escape(blockId)}"]`);
+function showMissingField(workspace: HTMLElement, blockId: string) {
+  const block = workspace.querySelector<HTMLElement>(`[data-block-id="${CSS.escape(blockId)}"]`);
   if (!block) return;
   block.classList.add('missing-field');
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   block.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'center' });
-  (block.querySelector(':is(input,button,textarea):not(:disabled)') || block).focus();
+  (block.querySelector<HTMLElement>(':is(input,button,textarea):not(:disabled)') || block).focus();
 }

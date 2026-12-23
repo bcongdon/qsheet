@@ -17,6 +17,7 @@ export interface ChoiceBlock extends Block {
   default?: Picked;
   /** Adds an "Other" option with a text field. */
   allow_other?: boolean;
+  other_placeholder?: string;
 }
 
 export interface ChoiceAnswer extends ValueAnswer<Picked> {

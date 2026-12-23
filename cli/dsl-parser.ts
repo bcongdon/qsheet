@@ -4,6 +4,8 @@ import { load, JSON_SCHEMA } from './vendor/js-yaml.mjs';
 import { hash, signature } from './signature.ts';
 import { schemas } from '../blocks/schemas.ts';
 import { DSLError, checkCommonFields, createCheck } from '../core/check.ts';
+import { messageOf } from '../core/errors.ts';
+import type { Block, CanvasDocument, Frontmatter, ProseSegment, Segment } from '../core/types.ts';
 
 export { DSLError, signature };
 
@@ -13,31 +15,33 @@ const BLOCK_FENCE = /^(?:qsheet|galley):/;
 const OPENING_FENCE = /^ {0,3}(?:(`{3,})([^`]*)|(~{3,})(.*))$/;
 const HEADING = /^#{1,6} /;
 
-function parseYAML(text, firstLine) {
+function parseYAML(text: string, firstLine: number): Record<string, unknown> {
   try {
     const value = load(text, { schema: JSON_SCHEMA });
     if (!value || typeof value !== 'object' || Array.isArray(value))
       throw new DSLError(firstLine, 'Expected a YAML mapping.', 'Add id: and the required fields.');
     // JSON-clone also rejects cyclic aliases; no shared mutable YAML objects reach the UI.
-    return JSON.parse(JSON.stringify(value));
+    return JSON.parse(JSON.stringify(value)) as Record<string, unknown>;
   } catch (error) {
     if (error instanceof DSLError) throw error;
-    throw new DSLError(firstLine + (error.mark?.line || 0), error.reason || error.message);
+    // js-yaml's own errors say where they are and why.
+    const { mark, reason } = error as { mark?: { line?: number }; reason?: string };
+    throw new DSLError(firstLine + (mark?.line || 0), reason || messageOf(error));
   }
 }
 
 /** Returns the frontmatter and the index of the first line after it. */
-function parseFrontmatter(lines) {
+function parseFrontmatter(lines: string[]): { frontmatter: Frontmatter; next: number } {
   if (lines[0] !== '---') return { frontmatter: {}, next: 0 };
   const end = lines.indexOf('---', 1);
   if (end < 0) throw new DSLError(1, 'Unclosed frontmatter.', 'Add a closing --- line.');
-  const frontmatter = parseYAML(lines.slice(1, end).join('\n'), 2);
+  const frontmatter = parseYAML(lines.slice(1, end).join('\n'), 2) as Frontmatter;
   if (frontmatter.mode && !['interactive', 'report'].includes(frontmatter.mode))
     throw new DSLError(2, 'Invalid mode.', 'Choose interactive or report.');
   return { frontmatter, next: end + 1 };
 }
 
-function schemaFor(type, line) {
+function schemaFor(type: string, line: number) {
   if (Object.hasOwn(schemas, type)) return schemas[type];
   const types = Object.keys(schemas);
   const last = types.pop();
@@ -45,13 +49,15 @@ function schemaFor(type, line) {
 }
 
 /** `lines` is what's between the fences and `fenceLine` the number of the opening one. */
-function parseBlock(type, lines, fenceLine) {
+function parseBlock(type: string, lines: string[], fenceLine: number): Block {
   const schema = schemaFor(type, fenceLine);
   const firstLine = fenceLine + 1;
   const separator = schema.rawBody ? lines.indexOf('---') : -1;
   const yamlLines = separator < 0 ? lines : lines.slice(0, separator);
-  const block = { ...parseYAML(yamlLines.join('\n'), firstLine), type, line: fenceLine };
-  if (separator >= 0) block[schema.rawBody] = lines.slice(separator + 1).join('\n');
+  // The author's fields, which `checkCommonFields` and `validate` check just below.
+  const block = { ...parseYAML(yamlLines.join('\n'), firstLine), type, line: fenceLine } as Block &
+    Record<string, unknown>;
+  if (schema.rawBody && separator >= 0) block[schema.rawBody] = lines.slice(separator + 1).join('\n');
 
   const check = createCheck(lines, firstLine);
   checkCommonFields(block, check);
@@ -61,7 +67,7 @@ function parseBlock(type, lines, fenceLine) {
   return block;
 }
 
-const slug = (text) =>
+const slug = (text: string) =>
   text
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
@@ -69,11 +75,11 @@ const slug = (text) =>
 
 /** Builds prose segments, giving each a `block_id` that annotations can hold on to across revisions. */
 function createProseReader() {
-  const counts = {};
-  let headings = [];
-  let pinnedId;
+  const counts: Record<string, number> = {};
+  let headings: string[] = [];
+  let pinnedId: string | undefined;
 
-  return function readProse(markdown, line, kind) {
+  return function readProse(markdown: string, line: number, kind: string): ProseSegment | null {
     const anchor = markdown.match(/<!--\s*anchor:\s*([\w./-]+)\s*-->/);
     if (anchor) {
       pinnedId = anchor[1];
@@ -106,7 +112,7 @@ function createProseReader() {
 }
 
 /** A line that opens a fence, as its marker and language (the first word after it), or null. */
-function openingFence(line) {
+function openingFence(line: string): { marker: string; language: string } | null {
   const match = line.match(OPENING_FENCE);
   if (!match) return null;
   const [, backticks, afterBackticks, tildes, afterTildes] = match;
@@ -114,7 +120,7 @@ function openingFence(line) {
   return { marker: backticks ?? tildes, language };
 }
 
-function proseKind(line) {
+function proseKind(line: string): string {
   if (HEADING.test(line)) return 'heading';
   if (/^>\s*\[!/.test(line)) return 'callout';
   if (/^[-*+] |^\d+\. /.test(line)) return 'li';
@@ -122,35 +128,35 @@ function proseKind(line) {
 }
 
 /** The index after a run of prose starting at `start`: a heading is one line, the rest go on to a blank line. */
-function endOfProse(lines, start) {
+function endOfProse(lines: string[], start: number): number {
   let end = start + 1;
   if (HEADING.test(lines[start])) return end;
-  const isProse = (line) => line.trim() && !openingFence(line) && !HEADING.test(line);
+  const isProse = (line: string) => line.trim() && !openingFence(line) && !HEADING.test(line);
   while (end < lines.length && isProse(lines[end])) end++;
   return end;
 }
 
 /** The index of the line closing a fence, or `lines.length` if nothing does. */
-function endOfFence(lines, start, marker) {
+function endOfFence(lines: string[], start: number, marker: string): number {
   const closing = new RegExp(`^ {0,3}${marker[0]}{${marker.length},}\\s*$`);
   const offset = lines.slice(start + 1).findIndex((line) => closing.test(line));
   return offset < 0 ? lines.length : start + 1 + offset;
 }
 
-export function parseDocument(markdown) {
+export function parseDocument(markdown: string): CanvasDocument {
   if (typeof markdown !== 'string') throw new TypeError('Markdown must be a string');
   const lines = markdown.replace(/\r\n?/g, '\n').split('\n');
   const { frontmatter, next } = parseFrontmatter(lines);
-  const segments = [];
-  const blocks = [];
+  const segments: Segment[] = [];
+  const blocks: Block[] = [];
   const readProse = createProseReader();
 
-  function addProse(start, end, kind) {
+  function addProse(start: number, end: number, kind: string) {
     const segment = readProse(lines.slice(start, end).join('\n'), start + 1, kind);
     if (segment) segments.push(segment);
   }
 
-  function addBlock(type, start, end) {
+  function addBlock(type: string, start: number, end: number) {
     const block = parseBlock(type, lines.slice(start + 1, end), start + 1);
     if (blocks.some((other) => other.id === block.id))
       throw new DSLError(
@@ -163,7 +169,7 @@ export function parseDocument(markdown) {
   }
 
   /** Read the fenced section starting at `start` and return the index after it. */
-  function addFence(start, { marker, language }) {
+  function addFence(start: number, { marker, language }: { marker: string; language: string }): number {
     const end = endOfFence(lines, start, marker);
     if (BLOCK_FENCE.test(language)) {
       if (end === lines.length)
@@ -196,5 +202,10 @@ export function parseDocument(markdown) {
     addProse(index, end, proseKind(lines[index]));
     index = end;
   }
-  return { frontmatter, blocks, segments, prose: segments.filter((segment) => segment.type === 'prose') };
+  return {
+    frontmatter,
+    blocks,
+    segments,
+    prose: segments.filter((segment): segment is ProseSegment => segment.type === 'prose'),
+  };
 }

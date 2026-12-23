@@ -4,15 +4,16 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import type { Locator, Page } from 'playwright-core';
 import { browserFixture, screenshot, root } from './browser-helper.ts';
-import { initialBlocks } from '../cli/store.ts';
+import { initialBlocks, type Store } from '../cli/store.ts';
 import { accentTokens, contrast } from '../web/src/accent.ts';
 
-const open = async (page, base, id) => {
+const open = async (page: Page, base: string, id: string) => {
   await page.goto(`${base}/c/${id}`);
   await page.waitForFunction(() => window.__QSHEET_READY__ === true);
 };
-const submitted = (page) =>
+const submitted = (page: Page) =>
   page
     .locator('.footer-status')
     .innerText()
@@ -64,10 +65,10 @@ test('⌘↵ inside an annotation or note finishes it without submitting', { tim
   const anyway = page.getByRole('button', { name: 'Submit anyway' });
   if (await anyway.isVisible()) await anyway.click();
   await page.waitForFunction(() =>
-    /Submitted|Read-only/.test(document.querySelector('.footer-status').textContent),
+    /Submitted|Read-only/.test(document.querySelector('.footer-status')!.textContent!),
   );
   assert.deepEqual(
-    store.get(c.meta.id).submission.annotations.map((a) => a.comment),
+    store.get(c.meta.id).submission!.annotations.map((a) => a.comment),
     ['One, edited', 'Two', 'Three'],
   );
   assert.deepEqual(errors, []);
@@ -78,14 +79,17 @@ test(
   { timeout: 60000 },
   async (t) => {
     const { page, errors } = await browserFixture(t, { example: 'every-state.md', all: false });
-    const box = (n) =>
+    const box = (n: Locator) =>
       n.evaluate((e) => {
         const r = e.getBoundingClientRect();
-        return [r.left, r.top + document.querySelector('.workspace-scroll').scrollTop, r.width, r.height].map(
-          (v) => Math.round(v * 2) / 2,
-        );
+        return [
+          r.left,
+          r.top + document.querySelector('.workspace-scroll')!.scrollTop,
+          r.width,
+          r.height,
+        ].map((v) => Math.round(v * 2) / 2);
       });
-    const same = async (node, act, what) => {
+    const same = async (node: Locator, act: () => Promise<unknown>, what: string) => {
       const before = await box(node);
       await act();
       assert.deepEqual(await box(node), before, what);
@@ -109,7 +113,7 @@ test(
       // The field and the action pills share a left edge.
       const edges = await stable.evaluate((n) =>
         [n.querySelector('.seg-btn'), n.querySelector('.note-input')].map(
-          (e) => e.getBoundingClientRect().left,
+          (e) => e!.getBoundingClientRect().left,
         ),
       );
       assert.ok(Math.abs(edges[0] - edges[1]) < 1, `edges ${edges}`);
@@ -135,7 +139,9 @@ test(
     await same(toggle, () => add.click(), 'Rationale moved when the note opened');
     const links = await page
       .locator('.sheet a')
-      .evaluateAll((all) => all.map((a) => [a.getAttribute('href'), a.target, a.rel]));
+      .evaluateAll<[string, string, string][], HTMLAnchorElement>((all) =>
+        all.map((a) => [a.getAttribute('href')!, a.target, a.rel]),
+      );
     assert.ok(links.length > 0);
     for (const [href, target, rel] of links) {
       assert.equal(target, href.startsWith('#') ? '' : '_blank', href);
@@ -157,11 +163,11 @@ test('accent colour: picker, CLI and readable tokens', { timeout: 60000 }, async
     '#808080',
     '#1a0033',
   ]) {
-    const { light, dark } = accentTokens(hex);
+    const { light, dark } = accentTokens(hex)!;
     for (const [set, sheet] of [
       [light, '#ffffff'],
       [dark, '#181b22'],
-    ]) {
+    ] as const) {
       assert.ok(contrast(set.accent, set['accent-ink-on']) >= 4.5, `${hex} button label`);
       assert.ok(contrast(set['accent-text'], sheet) >= 4.5, `${hex} link`);
       assert.ok(contrast(set.accent, sheet) >= 3, `${hex} mark`);
@@ -179,13 +185,13 @@ test('accent colour: picker, CLI and readable tokens', { timeout: 60000 }, async
   await page.getByRole('button', { name: 'Purple' }).click();
   assert.equal((await saved).status(), 200);
   assert.notEqual(await accent(), original);
-  assert.deepEqual(JSON.parse(fs.readFileSync(file)), {
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), {
     publicUrl: 'http://example.test',
     accent: '#8b3fc7',
   });
   await open(page, base, c.meta.id);
   assert.equal(await accent(), '#8b3fc7');
-  const cli = (...args) =>
+  const cli = (...args: string[]) =>
     spawnSync(process.execPath, [path.join(root, 'bin/qsheet.mjs'), 'config', ...args, '--store', dir], {
       encoding: 'utf8',
     });
@@ -196,7 +202,7 @@ test('accent colour: picker, CLI and readable tokens', { timeout: 60000 }, async
   assert.equal(cli('unset', 'accent').status, 0);
   await open(page, base, c.meta.id);
   assert.equal(await accent(), original);
-  const put = (body) =>
+  const put = (body: unknown) =>
     page.evaluate(
       (b) =>
         fetch('/api/settings/accent', {
@@ -208,7 +214,7 @@ test('accent colour: picker, CLI and readable tokens', { timeout: 60000 }, async
     );
   assert.equal(await put({ accent: 'url(x)' }), 400);
   assert.equal(await put({ token: 'x' }), 400);
-  assert.equal('token' in JSON.parse(fs.readFileSync(file)), false);
+  assert.equal('token' in JSON.parse(fs.readFileSync(file, 'utf8')), false);
   assert.deepEqual(errors, []);
 });
 
@@ -223,7 +229,7 @@ test('one Submit; the next pending canvas then takes its place', { timeout: 6000
   await next.waitFor();
   assert.equal(await submit.isVisible(), false);
   assert.ok(page.url().endsWith(c.meta.id));
-  assert.equal(store.get(c.meta.id).submission.status, 'submitted');
+  assert.equal(store.get(c.meta.id).submission!.status, 'submitted');
   await screenshot(page, 'submitted-next');
   await page.keyboard.press('Meta+Enter');
   await page.waitForURL((url) => !url.pathname.endsWith(c.meta.id));
@@ -237,7 +243,7 @@ test('copying the payload confirms on the button without resizing it', { timeout
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.locator('#topbarPayloadBtn').click();
   const copy = page.getByRole('button', { name: 'Copy JSON for agent' }),
-    width = async () => (await copy.boundingBox()).width,
+    width = async () => (await copy.boundingBox())!.width,
     before = await width();
   await screenshot(page, 'copy-idle');
   await copy.click();
@@ -269,7 +275,7 @@ test(
     assert.equal(await collapsed(), true);
     await open(page, base, c.meta.id);
     assert.equal(await collapsed(), true);
-    await page.evaluate(() => document.activeElement.blur());
+    await page.evaluate(() => (document.activeElement as HTMLElement).blur());
     await page.keyboard.press('[');
     assert.equal(await collapsed(), false);
     await open(page, base, c.meta.id);
@@ -307,7 +313,7 @@ test(
     if (await anyway.isVisible()) await anyway.click();
     await page.locator('.sheet.is-readonly').waitFor();
     assert.equal(await page.locator('.annot-margin-btn').count(), 0);
-    const look = (n) =>
+    const look = (n: Locator) =>
       n.evaluate((e) => {
         const s = getComputedStyle(e);
         return [s.backgroundColor, s.color, s.borderColor, s.boxShadow, s.textDecorationLine].join('|');
@@ -326,7 +332,7 @@ test(
         await node.scrollIntoViewIfNeeded();
         await page.mouse.move(1, 1);
         const rest = await look(node),
-          box = await node.boundingBox();
+          box = (await node.boundingBox())!;
         await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
         await page.waitForTimeout(200);
         assert.equal(await look(node), rest, query);
@@ -342,8 +348,8 @@ test(
 );
 
 /** Opens a page whose every question was answered in v1 and changed in v2, so all of it is flagged. */
-async function openFlagged(page, base, store) {
-  const source = (word) => `---
+async function openFlagged(page: Page, base: string, store: Store) {
+  const source = (word: string) => `---
 title: Flagged
 ---
 \`\`\`qsheet:draft
@@ -395,13 +401,14 @@ test(
   async (t) => {
     const { page, base, store, errors } = await browserFixture(t, { example: 'every-state.md', all: false });
     await openFlagged(page, base, store);
-    const block = (id) => page.locator(`[data-block-id="${id}"]`);
-    const isFlagged = async (id) => {
+    const block = (id: string) => page.locator(`[data-block-id="${id}"]`);
+    const isFlagged = async (id: string) => {
       const marked = await block(id).evaluate((node) => node.classList.contains('needs-review'));
       assert.equal(await block(id).locator('.review-hint').isVisible(), marked, `${id} hint`);
       return marked;
     };
-    const answer = async (id) => JSON.parse(await page.locator('#jsonPreview').textContent()).blocks[id];
+    const answer = async (id: string) =>
+      JSON.parse((await page.locator('#jsonPreview').textContent())!).blocks[id];
     assert.deepEqual([await isFlagged('reply'), await isFlagged('widget')], [true, true]);
 
     await block('reply').locator('textarea').fill('Better text');
@@ -409,8 +416,8 @@ test(
     assert.equal((await answer('reply')).needs_review, false);
     // Not a mouse click: the frame may still be settling at its height, which would move the button from under it.
     const two = block('widget').locator('iframe').contentFrame().getByRole('button');
-    await two.evaluate((node) => node.click());
-    await page.waitForFunction(() => /"value": 2/.test(document.querySelector('#jsonPreview').textContent));
+    await two.evaluate<void, HTMLElement>((node) => node.click());
+    await page.waitForFunction(() => /"value": 2/.test(document.querySelector('#jsonPreview')!.textContent!));
     assert.equal(await isFlagged('widget'), false);
 
     // The draft's own Reset, which also makes the text the agent's again rather than a confirmed suggestion.
@@ -436,7 +443,7 @@ test('typing beside a suggested Other confirms it', { timeout: 60000 }, async (t
   );
   await open(page, base, meta.id);
   await page.locator('.other-input').fill('The roof');
-  const { place } = JSON.parse(await page.locator('#jsonPreview').textContent()).blocks;
+  const { place } = JSON.parse((await page.locator('#jsonPreview').textContent())!).blocks;
   assert.deepEqual([place.value, place.untouched, place.other_text], ['other', false, 'The roof']);
 });
 
@@ -449,17 +456,17 @@ test('flagged questions wear an amber "~" and stay amber on hover', { timeout: 6
   });
   assert.deepEqual(widget, ['0px', '"~"', 'absolute']);
 
-  const fill = (selector) =>
+  const fill = (selector: string) =>
     page.locator(selector).evaluate((node) => {
       // Painting the color gives plain numbers, whatever notation the browser reports a mix in.
-      const context = document.createElement('canvas').getContext('2d');
+      const context = document.createElement('canvas').getContext('2d')!;
       for (const color of ['#fff', getComputedStyle(node).backgroundColor]) {
         context.fillStyle = color;
         context.fillRect(0, 0, 1, 1);
       }
       return [...context.getImageData(0, 0, 1, 1).data.slice(0, 3)];
     });
-  const restAndHover = async (selector) => {
+  const restAndHover = async (selector: string) => {
     await page.mouse.move(1, 1);
     const rest = await fill(selector);
     await page.locator(selector).hover();
@@ -479,12 +486,15 @@ test('flagged questions wear an amber "~" and stay amber on hover', { timeout: 6
 test('in a callout only the label takes the accent colour', { timeout: 60000 }, async (t) => {
   const { page, base, store } = await browserFixture(t, { example: 'every-state.md', all: false });
   const kinds = ['TIP', 'IMPORTANT', 'NOTE', 'WARNING'];
-  const callout = (kind) => `> [!${kind}]\n> First.\n>\n> **Bold** opens this one.\n`;
+  const callout = (kind: string) => `> [!${kind}]\n> First.\n>\n> **Bold** opens this one.\n`;
   const { meta } = store.create(kinds.map(callout).join('\n'));
   await open(page, base, meta.id);
   const looks = await page.locator('.callout').evaluateAll((callouts) =>
     callouts.map((node) => {
-      const look = (element) => [getComputedStyle(element).color, getComputedStyle(element).marginRight];
+      const look = (element: Element) => [
+        getComputedStyle(element).color,
+        getComputedStyle(element).marginRight,
+      ];
       const [label, bold] = [...node.querySelectorAll('strong')].map(look);
       return { label, bold, text: getComputedStyle(node).color };
     }),
@@ -521,11 +531,11 @@ Alone: $$E = mc^2$$
   const texts = await page.locator('.prose-block, .choice-block').evaluateAll((nodes) =>
     nodes.map((node) => {
       for (const math of node.querySelectorAll('.math-inline, .math-display'))
-        math.textContent = `[${math.querySelector('annotation').textContent}]`;
-      return node.querySelector('.markdown, .choice-label')?.textContent.trim().replace(/\s+/g, ' ');
+        math.textContent = `[${math.querySelector('annotation')!.textContent}]`;
+      return node.querySelector('.markdown, .choice-label')?.textContent!.trim().replace(/\s+/g, ' ');
     }),
   );
-  const has = (text) => assert.ok(texts.includes(text), `${text} in ${JSON.stringify(texts)}`);
+  const has = (text: string) => assert.ok(texts.includes(text), `${text} in ${JSON.stringify(texts)}`);
   has('It costs $5 and $10, or $ 5 $ at most.');
   has('Escaped $x$ and $5, then [x^2].');
   has('A B [s_i] $7');

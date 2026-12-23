@@ -2,23 +2,37 @@
 import { el } from '../../web/src/dom.ts';
 import { textField } from '../../web/src/answer-ui.ts';
 import { drawPickButton, syncPicks } from './picks.ts';
+import type { Screen } from './schema.ts';
 import { drawTile } from './shot.ts';
+import type { Gallery } from './view.ts';
 import { cellKey, variantAt, variantLabel } from './state.ts';
 
-export function createGrid(gallery) {
+export interface Grid {
+  node: HTMLElement;
+  /** Rebuilds everything. Pass what `rememberFocus` returned to put focus back afterwards. */
+  draw(focusKey?: string | null): void;
+  markCurrent(): void;
+  focusCurrent(): void;
+  /** What has focus, by a name that survives a redraw. Falls back to the current screenshot. */
+  rememberFocus(): string | null;
+  shotCard(key: string): HTMLElement | undefined;
+}
+
+type DrawCell = (variantIndex: number, screenIndex: number) => HTMLElement;
+
+export function createGrid(gallery: Gallery): Grid {
   const { state, section } = gallery;
   const node = el('div', state.isMatrix ? 'matrix-viewport' : 'gallery-1d-grid');
-  const cards = new Map(); // cell key → its .shot-card
+  const cards = new Map<string, HTMLElement>(); // cell key → its .shot-card
 
-  /** Rebuilds everything. Pass what `rememberFocus` returned to put focus back afterwards. */
-  function draw(focusKey) {
+  function draw(focusKey?: string | null) {
     gallery.notes.close({ returnFocus: false });
     gallery.notes.forgetStrips();
     cards.clear();
     if (state.isMatrix) node.replaceChildren(drawTable(gallery, drawCell));
     else {
       const columns = gallery.block.columns || Math.min(3, state.order.length);
-      node.style.setProperty('--columns', columns);
+      node.style.setProperty('--columns', String(columns));
       node.replaceChildren(...state.order.map((_id, index) => drawVariantCard(gallery, index, drawCell)));
     }
     syncPicks(gallery);
@@ -26,7 +40,7 @@ export function createGrid(gallery) {
     if (focusKey) findByFocusKey(section, focusKey)?.focus({ preventScroll: true });
   }
 
-  function drawCell(variantIndex, screenIndex) {
+  function drawCell(variantIndex: number, screenIndex: number) {
     const { tile, card, key } = drawTile(gallery, variantIndex, screenIndex);
     cards.set(key, card);
     return tile;
@@ -42,9 +56,8 @@ export function createGrid(gallery) {
     card?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
 
-  /** What has focus, by a name that survives a redraw. Falls back to the current screenshot. */
   function rememberFocus() {
-    const active = document.activeElement;
+    const active = document.activeElement as HTMLElement | null;
     if (active?.dataset.focusKey) return active.dataset.focusKey;
     return section.contains(active) ? `cell:${cellKey(state)}` : null;
   }
@@ -52,10 +65,11 @@ export function createGrid(gallery) {
   return { node, draw, markCurrent, focusCurrent, rememberFocus, shotCard: (key) => cards.get(key) };
 }
 
-export const findByFocusKey = (root, key) => root.querySelector(`[data-focus-key="${CSS.escape(key)}"]`);
+export const findByFocusKey = (root: ParentNode, key: string) =>
+  root.querySelector<HTMLElement>(`[data-focus-key="${CSS.escape(key)}"]`);
 
 /** One variant of a plain gallery: image, heading, then the author's caption and details. */
-function drawVariantCard(gallery, variantIndex, drawCell) {
+function drawVariantCard(gallery: Gallery, variantIndex: number, drawCell: DrawCell) {
   const { state } = gallery;
   const card = el('div', 'gallery-1d-card');
   card.append(drawCell(variantIndex, 0), drawVariantHead(gallery, variantIndex, 'div', 'variant-col-head'));
@@ -70,13 +84,13 @@ function drawVariantCard(gallery, variantIndex, drawCell) {
 }
 
 /** Variants across and screens down, or the other way round when transposed. */
-function drawTable(gallery, drawCell) {
+function drawTable(gallery: Gallery, drawCell: DrawCell) {
   const { state } = gallery;
   const { screens, order, transposed } = state;
   const table = el('table', `matrix-table matrix-size-${state.density}${transposed ? ' transposed' : ''}`);
-  const variantHeads = (className) =>
+  const variantHeads = (className: string) =>
     order.map((_id, index) => drawVariantHead(gallery, index, 'th', className));
-  const cell = (variantIndex, screenIndex) => {
+  const cell = (variantIndex: number, screenIndex: number) => {
     const node = el('td', 'matrix-cell');
     node.append(drawCell(variantIndex, screenIndex));
     return node;
@@ -109,7 +123,7 @@ function drawTable(gallery, drawCell) {
   return table;
 }
 
-function drawScreenHead(screen, screenIndex) {
+function drawScreenHead(screen: Screen, screenIndex: number) {
   const head = el('th', 'screen-row-head');
   head.append(
     el('span', 'screen-row-idx', String(screenIndex + 1)),
@@ -120,7 +134,7 @@ function drawScreenHead(screen, screenIndex) {
 }
 
 /** A variant's name, its Select button and the note on it as a whole. */
-function drawVariantHead(gallery, variantIndex, tag, className) {
+function drawVariantHead(gallery: Gallery, variantIndex: number, tag: 'div' | 'th', className: string) {
   const { block, answer, ctx, state } = gallery;
   const variant = variantAt(state, variantIndex);
   const label = variantLabel(state, variantIndex);

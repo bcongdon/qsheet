@@ -5,12 +5,20 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import type { Answer, Answers, Canvas, ProseSegment } from '../core/types.ts';
+import type { ChoiceAnswer } from '../blocks/choice/schema.ts';
+import type { DraftAnswer } from '../blocks/draft/schema.ts';
+import type { GalleryAnswer, GalleryBlock } from '../blocks/gallery/schema.ts';
+import type { TriageAnswer } from '../blocks/triage/schema.ts';
+import { errorField } from '../core/errors.ts';
 import { jailedPath } from '../cli/files.ts';
 import { diffProse } from '../cli/prose-diff.ts';
 import { Store, initialBlocks } from '../cli/store.ts';
+import type { PublishOptions } from '../cli/store.ts';
+import { answerAs } from './answer-as.ts';
 
 const tempDir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'qsheet-store-'));
-const block = (type, body) => `\`\`\`qsheet:${type}\n${body}\n\`\`\``;
+const block = (type: string, body: string) => `\`\`\`qsheet:${type}\n${body}\n\`\`\``;
 
 /** A canvas with one `choice` block called "release". */
 const releasePage = ({
@@ -30,6 +38,13 @@ const pickedNo = () => ({
   untouched: false,
 });
 
+/** An answer in a canvas's draft, as the answer type of its block. */
+const draftAnswer = <A extends Answer>(canvas: Canvas, id: string) =>
+  answerAs<A>({ blocks: canvas.draft!.blocks! }, id);
+
+/** An answer among those a page starts with, as the answer type of its block. */
+const answerIn = <A extends Answer>(blocks: Answers, id: string) => answerAs<A>({ blocks }, id);
+
 function releaseStore() {
   const store = new Store(tempDir());
   const canvas = store.create(releasePage());
@@ -38,7 +53,8 @@ function releaseStore() {
 
 test('Inbox summaries describe the current task and respect authored copy', () => {
   const { store, canvas, id } = releaseStore();
-  const summaryAfter = (markdown, options) => store.update(id, markdown, options).meta.summary;
+  const summaryAfter = (markdown: string, options?: PublishOptions) =>
+    store.update(id, markdown, options).meta.summary;
   const authored = '---\nsummary: Check the launch date\n---\n' + releasePage();
   assert.equal(canvas.meta.summary, 'Ship?');
   assert.equal(summaryAfter(releasePage({ prompt: 'Release today?' })), 'Release today?');
@@ -68,7 +84,7 @@ test('atomic CRUD, listing, immutable submission, archive and invalid IDs', () =
   assert.equal(saved.submission.schema_version, '1.0');
   assert.equal(saved.submission.summary_stats.user_overrides, 1);
   assert.equal(store.get(id).draft, null);
-  assert.equal(store.get(id).submission.duration_ms, 123);
+  assert.equal(store.get(id).submission!.duration_ms, 123);
   assert.ok(fs.existsSync(saved.path));
   assert.equal(store.submissions(id).length, 1);
 
@@ -96,11 +112,12 @@ test('same signature preserves override and marks carried revision despite chang
     annotations: [],
     general_note: 'Remember this',
   });
-  const { draft } = store.update(id, releasePage({ suggested: 'no' }));
-  assert.equal(draft.blocks.release.value, 'no');
-  assert.equal(draft.blocks.release.source, 'ai_default');
-  assert.equal(draft.blocks.release.carried_from_revision, 1);
-  assert.equal(draft.general_note, 'Remember this');
+  const revised = store.update(id, releasePage({ suggested: 'no' }));
+  const release = draftAnswer<ChoiceAnswer>(revised, 'release');
+  assert.equal(release.value, 'no');
+  assert.equal(release.source, 'ai_default');
+  assert.equal(release.carried_from_revision, 1);
+  assert.equal(revised.draft!.general_note, 'Remember this');
   assert.equal(store.get(id, { rev: 1 }).markdown, releasePage());
   assert.equal(store.get(id, { rev: 1 }).readonly, true);
 });
@@ -108,7 +125,7 @@ test('same signature preserves override and marks carried revision despite chang
 test('untouched defaults adopt new suggestion', () => {
   const { store, canvas, id } = releaseStore();
   store.saveDraft(id, { blocks: initialBlocks(canvas.document) });
-  const { release } = store.update(id, releasePage({ suggested: 'no' })).draft.blocks;
+  const release = draftAnswer<ChoiceAnswer>(store.update(id, releasePage({ suggested: 'no' })), 'release');
   assert.equal(release.value, 'no');
   assert.equal(release.untouched, true);
   assert.equal(release.carried_from_revision, undefined);
@@ -120,10 +137,12 @@ test('an answer nobody gave takes a first suggestion, and a new one when the que
   const canvas = store.create(withoutDefault);
   const { id } = canvas.meta;
   store.saveDraft(id, { blocks: initialBlocks(canvas.document) });
-  const suggested = store.update(id, releasePage()).draft.blocks.release;
+  const suggested = draftAnswer<ChoiceAnswer>(store.update(id, releasePage()), 'release');
   assert.deepEqual([suggested.value, suggested.source, suggested.untouched], ['yes', 'ai_default', true]);
-  const reworded = store.update(id, releasePage({ prompt: 'Ship now?', suggested: 'no' })).draft.blocks
-    .release;
+  const reworded = draftAnswer<ChoiceAnswer>(
+    store.update(id, releasePage({ prompt: 'Ship now?', suggested: 'no' })),
+    'release',
+  );
   assert.deepEqual([reworded.value, reworded.source, reworded.untouched], ['no', 'ai_default', true]);
   assert.equal(reworded.needs_review, true);
 });
@@ -131,12 +150,12 @@ test('an answer nobody gave takes a first suggestion, and a new one when the que
 test('a confirmed suggestion stays confirmed, even when the agent then suggests something else', () => {
   const { store, canvas, id } = releaseStore();
   const blocks = initialBlocks(canvas.document);
-  blocks.release.untouched = false;
+  answerIn<ChoiceAnswer>(blocks, 'release').untouched = false;
   store.saveDraft(id, { blocks });
-  const kept = store.update(id, releasePage()).draft.blocks.release;
+  const kept = draftAnswer<ChoiceAnswer>(store.update(id, releasePage()), 'release');
   assert.deepEqual([kept.value, kept.source, kept.untouched], ['yes', 'ai_default', false]);
   assert.equal(kept.carried_from_revision, 1);
-  const disagreed = store.update(id, releasePage({ suggested: 'no' })).draft.blocks.release;
+  const disagreed = draftAnswer<ChoiceAnswer>(store.update(id, releasePage({ suggested: 'no' })), 'release');
   assert.deepEqual([disagreed.value, disagreed.source, disagreed.untouched], ['yes', 'user_override', false]);
   assert.equal(disagreed.ai_default, 'no');
   assert.equal(disagreed.needs_review, undefined);
@@ -157,11 +176,13 @@ test('text typed beside an answer survives whatever happens to the answer', () =
   const canvas = store.create(page());
   const { id } = canvas.meta;
   const saved = initialBlocks(canvas.document);
-  saved.place.other_text = 'The roof';
-  saved.icon.overall_note = 'Softer corners';
-  const revised = (changes, blocks = saved) => {
+  answerIn<ChoiceAnswer>(saved, 'place').other_text = 'The roof';
+  answerIn<GalleryAnswer>(saved, 'icon').overall_note = 'Softer corners';
+  const revised = (changes?: Parameters<typeof page>[0], blocks = saved) => {
     store.saveDraft(id, { blocks });
-    const { place, icon } = store.update(id, page(changes)).draft.blocks;
+    const updated = store.update(id, page(changes));
+    const place = draftAnswer<ChoiceAnswer>(updated, 'place');
+    const icon = draftAnswer<GalleryAnswer>(updated, 'icon');
     assert.equal(place.other_text, 'The roof');
     assert.equal(icon.overall_note, 'Softer corners');
     return [place.value, icon.value];
@@ -177,11 +198,14 @@ test('text typed beside an answer survives whatever happens to the answer', () =
 test('changed signatures retain valid prior values for review and clear invalid ones', () => {
   const { store, id } = releaseStore();
   store.saveDraft(id, { blocks: { release: pickedNo() } });
-  const reworded = store.update(id, releasePage({ prompt: 'Ship this week?' })).draft.blocks.release;
+  const reworded = draftAnswer<ChoiceAnswer>(
+    store.update(id, releasePage({ prompt: 'Ship this week?' })),
+    'release',
+  );
   assert.equal(reworded.value, 'no');
   assert.equal(reworded.needs_review, true);
   const withoutNo = releasePage({ prompt: 'Ship this week?', options: '[{value: yes, label: Ship}]' });
-  const cleared = store.update(id, withoutNo).draft.blocks.release;
+  const cleared = draftAnswer<ChoiceAnswer>(store.update(id, withoutNo), 'release');
   assert.equal(cleared.value, null);
   assert.equal(cleared.needs_review, true);
 });
@@ -189,7 +213,7 @@ test('changed signatures retain valid prior values for review and clear invalid 
 test('new IDs initialize and removed IDs remain only in historical revisions', () => {
   const { store, id } = releaseStore();
   const updated = store.update(id, releasePage().replace('id: release', 'id: next'));
-  assert.deepEqual(Object.keys(updated.draft.blocks), ['next']);
+  assert.deepEqual(Object.keys(updated.draft!.blocks!), ['next']);
   assert.equal(store.get(id, { rev: 1 }).document.blocks[0].id, 'release');
 });
 
@@ -206,23 +230,23 @@ rows:
   const canvas = store.create(queue);
   const { id } = canvas.meta;
   const blocks = initialBlocks(canvas.document);
-  blocks.queue.rows.a = {
+  answerIn<TriageAnswer>(blocks, 'queue').rows.a = {
     action: { value: 'skip', source: 'user_override', untouched: false, ai_default: 'run' },
     note: { value: 'Keep this', source: 'user_input', untouched: false },
   };
   store.saveDraft(id, { blocks });
   const updated = store.update(id, queue.replace('summary: B', 'summary: Updated B'));
-  const { a, b } = updated.draft.blocks.queue.rows;
+  const { a, b } = draftAnswer<TriageAnswer>(updated, 'queue').rows;
   assert.equal(a.action.carried_from_revision, 1);
   assert.equal(a.action.needs_review, undefined);
   assert.equal(a.note.value, 'Keep this');
   assert.equal(b.action.needs_review, true);
-  assert.deepEqual(updated.diff.review, ['queue/b']);
+  assert.deepEqual(updated.diff!.review, ['queue/b']);
 });
 
 test('prose annotations re-anchor by quote and flag edited text', () => {
   const { store, canvas, id } = releaseStore();
-  const paragraph = canvas.document.prose.find((segment) => segment.kind === 'p');
+  const paragraph = canvas.document.prose.find((segment) => segment.kind === 'p')!;
   store.saveDraft(id, {
     blocks: initialBlocks(canvas.document),
     annotations: [
@@ -236,7 +260,7 @@ test('prose annotations re-anchor by quote and flag edited text', () => {
     ],
   });
   const edited = releasePage().replace('The release plan.', 'The release plan is final.');
-  const [annotation] = store.update(id, edited).draft.annotations;
+  const [annotation] = store.update(id, edited).draft!.annotations!;
   assert.equal(annotation.needs_review, true);
   assert.equal(annotation.edited_in_revision, 2);
   assert.equal(annotation.block_id, paragraph.block_id);
@@ -257,7 +281,7 @@ test('local prose and gallery assets auto-copy with deterministic collision-safe
   assert.equal(assets.length, 2);
   assert.notEqual(assets[0], assets[1]);
   assert.match(document.prose[1].markdown, new RegExp(`/c/${meta.id}/assets/`));
-  assert.match(document.blocks[0].variants[0].src, /\/assets\//);
+  assert.match((document.blocks[0] as GalleryBlock).variants[0].src, /\/assets\//);
   fs.unlinkSync(shot);
   assert.doesNotThrow(() => store.get(meta.id));
   assert.throws(() => store.create(markdown, options), /Missing local image/);
@@ -269,7 +293,7 @@ test('asset opt-out enforces realpath jail for traversal, symlinks and null byte
   fs.writeFileSync(path.join(source, 'a.svg'), '<svg/>');
   fs.writeFileSync(path.join(outside, 'b.svg'), '<svg/>');
   fs.symlinkSync(path.join(outside, 'b.svg'), path.join(source, 'escape.svg'));
-  const isForbidden = (error) => error.statusCode === 403;
+  const isForbidden = (error: unknown) => errorField(error, 'statusCode') === 403;
   for (const name of ['../escape', 'a%00.svg', 'escape.svg'])
     assert.throws(() => jailedPath(source, name), isForbidden, name);
 
@@ -294,7 +318,7 @@ test('failed publish or stale browser write never changes accepted revision', ()
   assert.throws(() => store.update(id, releasePage() + '\n\n![missing](missing.png)'), /Missing local image/);
   assert.equal(store.get(id).meta.currentRev, 1);
   store.update(id, releasePage({ suggested: 'no' }));
-  const isConflict = (error) => error.statusCode === 409;
+  const isConflict = (error: unknown) => errorField(error, 'statusCode') === 409;
   assert.throws(() => store.saveDraft(id, { rev: 1, blocks: {} }), isConflict);
   assert.throws(() => store.submit(id, { revision: 1, blocks: {} }), isConflict);
 });
@@ -302,25 +326,28 @@ test('failed publish or stale browser write never changes accepted revision', ()
 test('submission rejects invalid domains, unknown blocks and oversized HTML', () => {
   const { store, id } = releaseStore();
   assert.throws(
-    () => store.submit(id, { blocks: { release: { type: 'choice', value: 'bad' } } }),
+    () => store.submit(id, { blocks: { release: { type: 'choice', value: 'bad' } as Answer } }),
     /Invalid response value/,
   );
   assert.throws(
-    () => store.submit(id, { blocks: { unknown: { type: 'choice', value: 'yes' } } }),
+    () => store.submit(id, { blocks: { unknown: { type: 'choice', value: 'yes' } as Answer } }),
     /Unknown response block/,
   );
   const widget = store.create(block('html', 'id: slider\n---\n<input>'));
   assert.throws(
-    () => store.submit(widget.meta.id, { blocks: { slider: { type: 'html', value: 'x'.repeat(70000) } } }),
+    () =>
+      store.submit(widget.meta.id, {
+        blocks: { slider: { type: 'html', value: 'x'.repeat(70000) } as Answer },
+      }),
     /Invalid response value|64 KB/,
   );
 });
 
 test('Myers diff reconstructs additions, removals and unchanged blocks', () => {
-  const segments = (letters) =>
-    [...letters].map((letter) => ({ markdown: letter, block_id: letter, type: 'prose' }));
+  const segments = (letters: string) =>
+    [...letters].map((letter) => ({ markdown: letter, block_id: letter, type: 'prose' }) as ProseSegment);
   const diff = diffProse(segments('abc'), segments('adce'));
-  const textWithout = (type) =>
+  const textWithout = (type: string) =>
     diff
       .filter((edit) => edit.type !== type)
       .map((edit) => edit.markdown)
@@ -340,7 +367,7 @@ test('un-defaulted user input survives later revisions', () => {
   const blocks = initialBlocks(canvas.document);
   Object.assign(blocks.reply, { value: 'User supplied', source: 'user_input', untouched: false });
   store.saveDraft(canvas.meta.id, { blocks });
-  const { reply } = store.update(canvas.meta.id, markdown).draft.blocks;
+  const reply = draftAnswer<DraftAnswer>(store.update(canvas.meta.id, markdown), 'reply');
   assert.equal(reply.value, 'User supplied');
   assert.equal(reply.carried_from_revision, 1);
 });
@@ -368,7 +395,7 @@ variants: [{id: a, label: A, images: {home: a.svg}}${variantB}]`,
   });
   store.saveDraft(id, { blocks });
   const updated = store.update(id, markdown.replace(variantB, ''), { assetRoot: source });
-  const { gallery } = updated.draft.blocks;
+  const gallery = draftAnswer<GalleryAnswer>(updated, 'gallery');
   assert.deepEqual(gallery.variant_notes, { a: 'Keep' });
   assert.deepEqual(gallery.cell_notes, { 'a:home': 'Keep screenshot' });
   assert.equal(gallery.needs_review, true);
@@ -379,8 +406,8 @@ test('server derives attribution rather than trusting claimed source', () => {
   const blocks = initialBlocks(canvas.document);
   Object.assign(blocks.release, { value: 'no', source: 'ai_default', untouched: false });
   const { submission } = store.submit(id, { blocks });
-  assert.equal(submission.blocks.release.source, 'user_override');
-  assert.equal(submission.summary_stats.user_overrides, 1);
+  assert.equal(answerAs<ChoiceAnswer>(submission!, 'release').source, 'user_override');
+  assert.equal(submission!.summary_stats.user_overrides, 1);
 });
 
 test('draft attribution uses exact text and cancelling preserves browser draft', () => {
@@ -391,9 +418,9 @@ test('draft attribution uses exact text and cancelling preserves browser draft',
   Object.assign(blocks.reply, { value: 'Hello  world', untouched: false });
   store.saveDraft(id, { blocks });
   const { submission } = store.submit(id, { status: 'cancelled', blocks });
-  assert.equal(submission.blocks.reply.source, 'user_override');
-  assert.equal(submission.blocks.reply.edited, true);
-  assert.equal(store.get(id).draft.blocks.reply.value, 'Hello  world');
+  assert.equal(answerAs<DraftAnswer>(submission!, 'reply').source, 'user_override');
+  assert.equal(answerAs<DraftAnswer>(submission!, 'reply').edited, true);
+  assert.equal(draftAnswer<DraftAnswer>(store.get(id), 'reply').value, 'Hello  world');
 });
 
 test('updates from several processes at once each get their own revision', async () => {

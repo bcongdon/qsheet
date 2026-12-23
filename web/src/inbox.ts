@@ -1,24 +1,26 @@
+import type { CanvasMeta } from '../../core/types.ts';
 import { art } from './art.ts';
 import { canvasCaption, harnessOf, isPending, joinKnown } from './canvas-labels.ts';
 import { button, el, replaceLinks } from './dom.ts';
+import type { Wire } from './types.ts';
 
 const FILTERS = ['pending', 'all', 'submitted'];
-const capitalize = (word) => word[0].toUpperCase() + word.slice(1);
+const capitalize = (word: string) => word[0].toUpperCase() + word.slice(1);
 const dateFormat = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 
 /**
  * The Inbox page: every canvas, filtered by status, harness and text. Call `show` with each new list; the page keeps
  * the user's tab, filters and typing, because canvases change while they are using it.
  */
-export function createInbox({ href }) {
-  let canvases = [];
+export function createInbox({ href }: { href: Wire['href'] }) {
+  let canvases: CanvasMeta[] = [];
   let status = 'pending';
-  const matchesStatus = (canvas, filter) => filter === 'all' || canvas.status === filter;
+  const matchesStatus = (canvas: CanvasMeta, filter: string) => filter === 'all' || canvas.status === filter;
 
   const tabs = el('div', 'inbox-tabs');
   tabs.setAttribute('role', 'tablist');
   tabs.setAttribute('aria-label', 'Canvas status');
-  const tabFor = {};
+  const tabFor: Record<string, HTMLButtonElement> = {};
   for (const filter of FILTERS) {
     const choose = () => {
       status = filter;
@@ -71,7 +73,7 @@ export function createInbox({ href }) {
   const node = el('section', 'inbox-sheet');
   node.append(head, toolbar, list);
 
-  function show(latest) {
+  function show(latest: CanvasMeta[]) {
     canvases = latest;
     const newHead = inboxHead(canvases, href);
     head.replaceWith(newHead);
@@ -97,7 +99,7 @@ function nothingPending() {
   return item;
 }
 
-function inboxHead(canvases, href) {
+function inboxHead(canvases: CanvasMeta[], href: Wire['href']) {
   const head = el('div', 'inbox-head');
   head.append(el('h1', 'inbox-title', 'Inbox'));
   const firstPending = canvases.find(isPending);
@@ -109,7 +111,7 @@ function inboxHead(canvases, href) {
 }
 
 /** Offers every harness in use, keeping the current choice if it is still one of them. */
-function listHarnesses(select, canvases) {
+function listHarnesses(select: HTMLSelectElement, canvases: CanvasMeta[]) {
   const chosen = select.value;
   const names = ['', ...new Set(canvases.map(harnessOf).filter(Boolean))];
   select.replaceChildren(
@@ -130,12 +132,12 @@ function searchInput() {
   return search;
 }
 
-function searchText(canvas) {
+function searchText(canvas: CanvasMeta) {
   const tags = [canvas.tags ?? []].flat(); // older versions could save them as text
   return `${canvas.title} ${canvas.session || ''} ${tags.join(' ')}`.toLowerCase();
 }
 
-function canvasEntry(canvas, { href, showStatus }) {
+function canvasEntry(canvas: CanvasMeta, { href, showStatus }: { href: Wire['href']; showStatus: boolean }) {
   const copy = el('span', 'inbox-copy');
   copy.append(el('span', 'inbox-canvas-name', canvas.title));
   if (canvas.summary) copy.append(el('span', 'inbox-summary', canvas.summary));

@@ -11,7 +11,7 @@ const KEY_STEP = 16;
  * The width is remembered. It never takes more than half the window, but a narrow window doesn't change what's
  * remembered. Only for wide screens: on narrow ones the sidebar floats and CSS hides the edge.
  */
-export function sidebarEdge(shell) {
+export function sidebarEdge(shell: HTMLElement) {
   let width = Number(readSetting('sidebar-width')) || DEFAULT_WIDTH;
 
   const edge = el('div', 'rail-edge');
@@ -25,18 +25,18 @@ export function sidebarEdge(shell) {
     const widest = Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, innerWidth / 2));
     const shown = Math.round(Math.min(width, widest));
     shell.style.setProperty('--rail-width', `${shown}px`);
-    edge.setAttribute('aria-valuemin', MIN_WIDTH);
-    edge.setAttribute('aria-valuemax', Math.round(widest));
-    edge.setAttribute('aria-valuenow', shown);
+    edge.setAttribute('aria-valuemin', String(MIN_WIDTH));
+    edge.setAttribute('aria-valuemax', String(Math.round(widest)));
+    edge.setAttribute('aria-valuenow', String(shown));
     return shown;
   }
 
-  function resize(next) {
+  function resize(next: number) {
     width = Math.max(MIN_WIDTH, next);
     width = show();
   }
 
-  const remember = () => writeSetting('sidebar-width', width);
+  const remember = () => writeSetting('sidebar-width', String(width));
 
   edge.addEventListener('pointerdown', (event) => {
     if (event.button !== 0) return;
@@ -46,12 +46,14 @@ export function sidebarEdge(shell) {
     // Capture keeps the drag going over widgets' frames, which would otherwise swallow the pointer.
     edge.setPointerCapture(event.pointerId);
     shell.classList.add('is-resizing');
-    const drag = (move) => resize(move.clientX - grabbedAt);
+    const drag = (move: PointerEvent) => resize(move.clientX - grabbedAt);
     edge.addEventListener('pointermove', drag);
+    edge.addEventListener('pointerup', drag); // a busy browser may skip the last move
     edge.addEventListener(
       'lostpointercapture',
       () => {
         edge.removeEventListener('pointermove', drag);
+        edge.removeEventListener('pointerup', drag);
         shell.classList.remove('is-resizing');
         remember();
       },

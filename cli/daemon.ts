@@ -1,28 +1,65 @@
 // The local web server. Run this file directly to start it from environment variables, the way
 // ensure-daemon.ts does. All state is in the store, so stopping it loses nothing.
 import http from 'node:http';
+import type { IncomingMessage } from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { errorField, messageOf } from '../core/errors.ts';
 import { readConfig, resolvePublicURL } from './config.ts';
 import { EventFeed } from './events.ts';
 import { atomicWrite, readJSON } from './files.ts';
 import { sendJSON } from './http.ts';
 import { VERSION, buildId } from './package-info.ts';
 import { findRoute } from './routes.ts';
-import { securityGate } from './security.ts';
+import { securityGate, type NonceResponse } from './security.ts';
 import { Store } from './store.ts';
 
 const RETRY_PUBLIC_URL_MS = 30_000;
 const CLOSE_GRACE_MS = 2000;
 
-function isTraversal(rawPath) {
+/** The running daemon, which a route handler works with. */
+export interface Daemon {
+  store: Store;
+  feed: EventFeed;
+  server: http.Server;
+  safeHtml: boolean;
+  startedAt: number;
+  build: string;
+  /** Shutdown waits while this is above zero. */
+  submissionsInFlight: number;
+}
+
+/** What `GET /api/health` answers. A daemon from before a field existed leaves it out. */
+export interface DaemonHealth {
+  ok: true;
+  version: string;
+  /** Where its code runs from. */
+  root?: string;
+  build?: string;
+  pid: number;
+  uptimeMs: number;
+  pending: number;
+  store?: string;
+}
+
+export interface DaemonOptions {
+  /** A Store or the path of one. */
+  store: Store | string;
+  port?: number;
+  /** Stays as given; without one, `config.json` decides. */
+  publicUrl?: string;
+  token?: string;
+  safeHtml?: boolean;
+}
+
+function isTraversal(rawPath: string): boolean {
   const decoded = decodeURIComponent(rawPath);
   return decoded.includes('\0') || decoded.includes('\\') || decoded.split('/').includes('..');
 }
 
 /** The part of a path after the public URL's own, when the proxy in front passes that on. */
-function stripBasePath(pathname, basePath) {
+function stripBasePath(pathname: string, basePath: string): string {
   if (!basePath || (pathname !== basePath && !pathname.startsWith(`${basePath}/`))) return pathname;
   return pathname.slice(basePath.length) || '/';
 }
@@ -31,9 +68,9 @@ function stripBasePath(pathname, basePath) {
  * Returns a function giving the current public URL: the one `given` at start, or else what `config.json` says now, so
  * that changing it needs no restart.
  */
-function publicURLSource(store, given) {
-  let setting;
-  let resolved;
+function publicURLSource(store: Store, given: string | undefined): (port: number) => string | undefined {
+  let setting: string | undefined;
+  let resolved: string | undefined;
   let retryAt = 0;
   return (port) => {
     try {
@@ -49,31 +86,41 @@ function publicURLSource(store, given) {
   };
 }
 
-const basePathOf = (publicUrl) => (publicUrl ? new URL(publicUrl).pathname.replace(/\/$/, '') : '');
+const basePathOf = (publicUrl: string | undefined): string =>
+  publicUrl ? new URL(publicUrl).pathname.replace(/\/$/, '') : '';
 
-async function answer(daemon, req, res, basePath) {
+async function answer(
+  daemon: Daemon,
+  req: IncomingMessage,
+  res: NonceResponse,
+  basePath: string,
+): Promise<void> {
   // Checked on the path as sent: parsing it as a URL would quietly resolve `..`.
-  const rawPath = req.url.split('?')[0];
+  const rawPath = (req.url ?? '').split('?')[0];
   try {
     if (isTraversal(rawPath)) return sendJSON(res, { error: 'Path traversal denied' }, 403);
   } catch {
     return sendJSON(res, { error: 'Invalid URL encoding' }, 403);
   }
-  const url = new URL(req.url, 'http://qsheet.local');
-  const route = findRoute(req.method === 'HEAD' ? 'GET' : req.method, stripBasePath(url.pathname, basePath));
+  const url = new URL(req.url ?? '', 'http://qsheet.local');
+  const route = findRoute(
+    req.method === 'HEAD' ? 'GET' : (req.method ?? ''),
+    stripBasePath(url.pathname, basePath),
+  );
   if (!route) return sendJSON(res, { error: 'Not found' }, 404);
   await route.handle(daemon, { req, res, params: route.params, query: url.searchParams, basePath });
 }
 
-function answerError(res, error) {
+function answerError(res: NonceResponse, error: unknown): void {
   if (res.headersSent) {
     res.destroy();
     return;
   }
-  if (error.statusCode) return sendJSON(res, { error: error.message }, error.statusCode);
+  const status = errorField(error, 'statusCode');
+  if (status) return sendJSON(res, { error: messageOf(error) }, status);
   // Messages from the file system name paths on this machine.
-  if (error.code === 'ENOENT') return sendJSON(res, { error: 'Not found' }, 404);
-  process.stderr.write(`qsheet: ${error.stack}\n`);
+  if (errorField(error, 'code') === 'ENOENT') return sendJSON(res, { error: 'Not found' }, 404);
+  process.stderr.write(`qsheet: ${(error instanceof Error && error.stack) || messageOf(error)}\n`);
   sendJSON(res, { error: 'Something went wrong; see daemon.log' }, 500);
 }
 
@@ -81,12 +128,19 @@ function answerError(res, error) {
  * Start a loopback-only server. `store` is a Store or the path of one. A `publicUrl` given here stays; without one,
  * `config.json` decides.
  */
-export async function startDaemon({ store, port = 4242, publicUrl, token, safeHtml = false } = {}) {
+export async function startDaemon({
+  store,
+  port = 4242,
+  publicUrl,
+  token,
+  safeHtml = false,
+}: DaemonOptions): Promise<http.Server> {
   const db = typeof store === 'string' ? new Store(store) : store;
   const stateFile = path.join(db.root, 'daemon.json');
   const currentPublicURL = publicURLSource(db, publicUrl);
   const server = http.createServer(async (req, res) => {
-    const actualPort = server.address()?.port || port;
+    const address = server.address();
+    const actualPort = (address && typeof address === 'object' ? address.port : undefined) || port;
     const publicNow = currentPublicURL(actualPort);
     if (!securityGate(req, res, { port: actualPort, publicUrl: publicNow, token, safeHtml })) return;
     try {
@@ -95,7 +149,7 @@ export async function startDaemon({ store, port = 4242, publicUrl, token, safeHt
       answerError(res, error);
     }
   });
-  const daemon = {
+  const daemon: Daemon = {
     store: db,
     feed: new EventFeed(path.join(db.root, 'canvases')),
     server,
@@ -109,7 +163,7 @@ export async function startDaemon({ store, port = 4242, publicUrl, token, safeHt
     daemon.feed.close();
     try {
       // A newer daemon may have replaced this one's state file.
-      if (readJSON(stateFile)?.pid === process.pid) fs.unlinkSync(stateFile);
+      if (readJSON<{ pid?: number }>(stateFile)?.pid === process.pid) fs.unlinkSync(stateFile);
     } catch {}
   });
   // Explicit stop closes open SSE connections as well as the listener.
@@ -121,7 +175,7 @@ export async function startDaemon({ store, port = 4242, publicUrl, token, safeHt
   };
 
   try {
-    await new Promise((resolve, reject) => {
+    await new Promise<void>((resolve, reject) => {
       server.once('error', reject);
       server.listen(port, '127.0.0.1', resolve);
     });
@@ -129,9 +183,11 @@ export async function startDaemon({ store, port = 4242, publicUrl, token, safeHt
     daemon.feed.close();
     throw error;
   }
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('The daemon is not listening on a port');
   const state = {
     pid: process.pid,
-    port: server.address().port,
+    port: address.port,
     version: VERSION,
     startedAt: new Date(daemon.startedAt).toISOString(),
   };
@@ -139,7 +195,7 @@ export async function startDaemon({ store, port = 4242, publicUrl, token, safeHt
   return server;
 }
 
-async function runFromEnvironment(env) {
+async function runFromEnvironment(env: NodeJS.ProcessEnv): Promise<void> {
   if (!env.QSHEET_DIR) throw new Error('QSHEET_DIR is required for daemon startup');
   const server = await startDaemon({
     store: env.QSHEET_DIR,

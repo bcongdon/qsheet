@@ -113,7 +113,7 @@ Any hex color works. It is saved in the store's `config.json`, so it applies on 
 
 ## Make it yours
 
-qsheet is meant to be forked. It's plain JavaScript with no framework and no runtime dependencies, in small files that do one thing.
+qsheet is meant to be forked. It's TypeScript with no framework and no runtime dependencies, in small files that do one thing. Node runs the files as they are, so only changes to the page need a build.
 
 | To change | Look at |
 |---|---|
@@ -129,7 +129,7 @@ Or give it to your agent:
 Fork https://github.com/bcongdon/qsheet and read AGENTS.md and blocks/README.md. Add a block type for <what you want to be asked>, with a view, styles, an example page and tests. Run `npm run check` before you show me.
 ```
 
-You need pnpm for the build tools: run `./scripts/setup.sh` once, then `npm run check` for lint, build and tests. The browser tests need Chrome. The UI is tested with [tear](https://github.com/anomalyco/tear), whose README this one borrows from.
+You need pnpm for the build tools: run `./scripts/setup.sh` once, then `npm run check` for lint, types, build and tests. The browser tests need Chrome. The UI is tested with [tear](https://github.com/anomalyco/tear), whose README this one borrows from.
 
 ## Take the idea
 

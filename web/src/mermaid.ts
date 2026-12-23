@@ -1,21 +1,23 @@
+import type { MermaidConfig } from 'mermaid';
+import type { Boot } from '../../core/types.ts';
 import { loadEngine } from './engines.ts';
 
 // What each panel was drawn from, so it can be drawn again.
-const drawings = new WeakMap();
+const drawings = new WeakMap<Element, { source: string; boot: Partial<Boot> }>();
 let lastId = 0;
 let lastRedraw = 0;
 let lastDrawing = Promise.resolve();
 
 /** One at a time, with a pause between: drawing takes long enough that several in a row would freeze the page. */
-export function drawMermaid(panel, source, boot) {
+export function drawMermaid(panel: HTMLElement, source: string, boot: Partial<Boot>): Promise<void> {
   const drawing = lastDrawing
-    .then(() => new Promise((resolve) => setTimeout(resolve)))
+    .then(() => new Promise<void>((resolve) => setTimeout(resolve)))
     .then(() => draw(panel, source, boot));
   lastDrawing = drawing.catch(() => {});
   return drawing;
 }
 
-async function draw(panel, source, boot) {
+async function draw(panel: HTMLElement, source: string, boot: Partial<Boot>) {
   const mermaid = await loadEngine('mermaid', boot);
   mermaid.initialize(pageConfig());
   const { svg } = await mermaid.render(`qsheet-diagram-${++lastId}`, source);
@@ -24,9 +26,9 @@ async function draw(panel, source, boot) {
 }
 
 /** Mermaid bakes colors into its SVG, so a theme switch draws it again. Graphviz follows the theme through CSS. */
-export async function redrawDiagrams(root) {
+export async function redrawDiagrams(root: ParentNode) {
   const thisRedraw = ++lastRedraw;
-  for (const panel of root.querySelectorAll('.diagram.mermaid')) {
+  for (const panel of root.querySelectorAll<HTMLElement>('.diagram.mermaid')) {
     if (thisRedraw !== lastRedraw) return; // switched again; that one draws them all
     const drawing = drawings.get(panel);
     if (!drawing) continue;
@@ -39,9 +41,9 @@ export async function redrawDiagrams(root) {
 }
 
 /** The page's own colors and type, so Mermaid and Graphviz diagrams read as one set in either theme. */
-function pageConfig() {
+function pageConfig(): MermaidConfig {
   const styles = getComputedStyle(document.documentElement);
-  const token = (name) => styles.getPropertyValue(`--${name}`).trim();
+  const token = (name: string) => styles.getPropertyValue(`--${name}`).trim();
   return {
     startOnLoad: false,
     securityLevel: 'strict',
@@ -65,7 +67,7 @@ function pageConfig() {
   };
 }
 
-function themeVariables(token) {
+function themeVariables(token: (name: string) => string) {
   const ink = token('ink');
   const soft = token('ink-secondary');
   const line = token('ink-muted');

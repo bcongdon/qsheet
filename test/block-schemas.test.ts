@@ -3,10 +3,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import type { BlockSchema } from '../core/block.ts';
+import type { Answer, Block, CanvasDocument } from '../core/types.ts';
+import type { GalleryAnswer } from '../blocks/gallery/schema.ts';
+import type { TriageAnswer } from '../blocks/triage/schema.ts';
 import { parseDocument } from '../cli/dsl-parser.ts';
 import { reviseDraft } from '../cli/revisions.ts';
 import { schemas } from '../blocks/schemas.ts';
 import { initialBlocks, missingRequired, parseReviewFlags } from '../core/form.ts';
+import { answerAs } from './answer-as.ts';
 
 const examplesDir = new URL('../examples/', import.meta.url);
 const examplePages = fs
@@ -14,19 +19,25 @@ const examplePages = fs
   .filter((name) => name.endsWith('.md'))
   .map((name) => parseDocument(fs.readFileSync(new URL(name, examplesDir), 'utf8')));
 
-const parseBlock = (type, body) => parseDocument(`\`\`\`\`qsheet:${type}\n${body}\n\`\`\`\``).blocks[0];
+const parseBlock = (type: string, body: string) =>
+  parseDocument(`\`\`\`\`qsheet:${type}\n${body}\n\`\`\`\``).blocks[0];
 
 /** The schema's own example, and every block of the type on the example pages. */
-const blocksOfType = (schema) => [
+const blocksOfType = (schema: BlockSchema) => [
   parseBlock(schema.type, schema.example),
   ...examplePages.flatMap((page) => page.blocks).filter((block) => block.type === schema.type),
 ];
 
-const asDocument = (block) => ({ blocks: [block], prose: [] });
-const initialAnswer = (block) => initialBlocks(asDocument(block))[block.id];
+const asDocument = (block: Block): CanvasDocument => ({
+  frontmatter: {},
+  blocks: [block],
+  segments: [],
+  prose: [],
+});
+const initialAnswer = (block: Block) => initialBlocks(asDocument(block))[block.id];
 
 /** The draft of a second revision whose only block is `block`, given the answer to the first. */
-const revise = (oldBlock, block, answer) =>
+const revise = (oldBlock: Block, block: Block, answer: Answer) =>
   reviseDraft({
     oldDocument: asDocument(oldBlock),
     document: asDocument(block),
@@ -39,7 +50,7 @@ for (const [type, schema] of Object.entries(schemas)) {
     assert.equal(schema.type, type);
     assert.equal(typeof schema.example, 'string');
     if (schema.rawBody !== undefined) assert.equal(typeof schema.rawBody, 'string');
-    for (const member of [
+    const members: (keyof BlockSchema)[] = [
       'validate',
       'initialAnswer',
       'isValidValue',
@@ -51,8 +62,8 @@ for (const [type, schema] of Object.entries(schemas)) {
       'reviewedParts',
       'imageRefs',
       'summarize',
-    ])
-      assert.equal(typeof schema[member], 'function', member);
+    ];
+    for (const member of members) assert.equal(typeof schema[member], 'function', member);
   });
 
   test(`${type}: accepts its own initial answer unchanged`, () => {
@@ -66,7 +77,8 @@ for (const [type, schema] of Object.entries(schemas)) {
   });
 
   test(`${type}: a revision with no changes carries answers over`, () => {
-    const values = (answer) => schema.fields(answer).map(({ value, untouched }) => ({ value, untouched }));
+    const values = (answer: Answer) =>
+      schema.fields(answer).map(({ value, untouched }) => ({ value, untouched }));
     for (const block of blocksOfType(schema)) {
       const untouched = initialAnswer(block);
       const answered = structuredClone(untouched);
@@ -75,10 +87,10 @@ for (const [type, schema] of Object.entries(schemas)) {
 
       for (const answer of [untouched, answered]) {
         const { draft, diff } = revise(block, structuredClone(block), answer);
-        assert.deepEqual(values(draft.blocks[block.id]), values(answer), block.id);
+        assert.deepEqual(values(draft.blocks![block.id]), values(answer), block.id);
         assert.deepEqual(diff.review, [], block.id);
       }
-      const carried = revise(block, structuredClone(block), answered).draft.blocks[block.id];
+      const carried = revise(block, structuredClone(block), answered).draft.blocks![block.id];
       assert.ok(schema.fields(carried).some((field) => field.carried_from_revision === 1));
     }
   });
@@ -108,7 +120,7 @@ rows: [{id: a, cells: {t: A}, default: run}, {id: b, cells: {t: B}}, {id: c, cel
   const document = asDocument(block);
   const blocks = initialBlocks(document);
   assert.deepEqual(missingRequired(document, blocks), ['queue']);
-  blocks.queue.rows.b.action.value = 'skip';
+  answerAs<TriageAnswer>({ blocks }, 'queue').rows.b.action.value = 'skip';
   assert.deepEqual(missingRequired(document, blocks), []);
 });
 
@@ -126,7 +138,9 @@ test('notes on the images of a gallery without rows survive a revision', () => {
   );
   const answer = { ...initialAnswer(block), cell_notes: { 'a:image': 'Keep', 'gone:image': 'Drop' } };
   const { draft } = revise(block, structuredClone(block), answer);
-  assert.deepEqual(draft.blocks.icons.cell_notes, { 'a:image': 'Keep' });
+  assert.deepEqual(answerAs<GalleryAnswer>({ blocks: draft.blocks! }, 'icons').cell_notes, {
+    'a:image': 'Keep',
+  });
 });
 
 test('a cell note survives when the IDs it is about contain a colon', () => {
@@ -138,5 +152,7 @@ variants: [{id: "v:1", label: One, images: {"home:top": a.png}}]`,
   );
   const answer = { ...initialAnswer(block), cell_notes: { 'v:1:home:top': 'Keep', 'v:2:home:top': 'Drop' } };
   const { draft } = revise(block, structuredClone(block), answer);
-  assert.deepEqual(draft.blocks.screens.cell_notes, { 'v:1:home:top': 'Keep' });
+  assert.deepEqual(answerAs<GalleryAnswer>({ blocks: draft.blocks! }, 'screens').cell_notes, {
+    'v:1:home:top': 'Keep',
+  });
 });

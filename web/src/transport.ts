@@ -1,3 +1,7 @@
+import type { Boot, CanvasBoot, CanvasResponse } from '../../core/types.ts';
+import { isCanvasBoot } from './page-state.ts';
+import type { CanvasEvent, Model, Wire } from './types.ts';
+
 const EVENT_TYPES = [
   'canvas.created',
   'canvas.updated',
@@ -13,23 +17,31 @@ const RECONNECT_MS = 3000;
  * How the page loads and stores answers. A live page talks to the daemon; a standalone file ('static') keeps
  * everything in this browser. Both have the same members.
  */
-export function transport(boot) {
+export function transport(boot: Boot): Wire {
   const prefix = (boot.basePath || '').replace(/\/$/, '');
-  const href = (id) => `${prefix}${id ? `/c/${id}` : '/'}`;
-  return { href, ...(boot.mode === 'static' ? browserStorage(boot) : daemon(boot, prefix)) };
+  const href = (id?: string) => `${prefix}${id ? `/c/${id}` : '/'}`;
+  return {
+    href,
+    ...(boot.mode === 'static' && isCanvasBoot(boot) ? browserStorage(boot) : daemon(boot, prefix)),
+  };
 }
 
-function daemon(boot, prefix) {
+function daemon(boot: Boot, prefix: string): Omit<Wire, 'href'> {
   const canvas = `canvases/${boot.meta?.id}`;
 
-  async function request(endpoint, method = 'GET', body, { keepalive = false } = {}) {
+  async function request<T>(
+    endpoint: string,
+    method = 'GET',
+    body?: unknown,
+    { keepalive = false } = {},
+  ): Promise<T> {
     const result = await fetch(`${prefix}/api/${endpoint}`, {
       method,
       keepalive,
       headers: { 'Content-Type': 'application/json', 'X-Qsheet-Request': '1' },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
-    const json = await result.json().catch(() => ({})); // a proxy's own error page isn't JSON
+    const json = (await result.json().catch(() => ({}))) as T & { error?: string }; // a proxy's own error page isn't JSON
     if (result.ok) return json;
     const error = new Error(json.error || `Request failed (${result.status})`);
     throw Object.assign(error, { status: result.status });
@@ -53,22 +65,25 @@ function daemon(boot, prefix) {
      * open tabs would leave none for saving.
      */
     events(callback, onReconnect) {
-      let source;
-      let retry;
+      let source: EventSource | null = null;
+      let retry: ReturnType<typeof setTimeout> | undefined;
       let isResuming = false;
 
       function connect() {
-        source = new EventSource(`${prefix}/api/events`);
+        const stream = new EventSource(`${prefix}/api/events`);
+        source = stream;
         for (const type of EVENT_TYPES)
-          source.addEventListener(type, (event) => callback(JSON.parse(event.data)));
-        source.onopen = () => {
+          stream.addEventListener(type, (event: MessageEvent<string>) =>
+            callback(JSON.parse(event.data) as CanvasEvent),
+          );
+        stream.onopen = () => {
           if (isResuming) onReconnect();
           isResuming = false;
         };
-        source.onerror = () => {
+        stream.onerror = () => {
           isResuming = true;
           // The browser retries a dropped connection, but gives up for good on an error page from a proxy.
-          if (source.readyState === EventSource.CLOSED) retry = setTimeout(connect, RECONNECT_MS);
+          if (stream.readyState === EventSource.CLOSED) retry = setTimeout(connect, RECONNECT_MS);
         };
       }
 
@@ -89,10 +104,12 @@ function daemon(boot, prefix) {
   };
 }
 
-function browserStorage(boot) {
-  const key = `qsheet:draft:${boot.docHash || boot.meta?.id || 'document'}`;
+const noServer = () => Promise.reject(new Error('A standalone page has no server'));
 
-  function store(value) {
+function browserStorage(boot: CanvasBoot): Omit<Wire, 'href'> {
+  const key = `qsheet:draft:${boot.docHash || boot.meta.id || 'document'}`;
+
+  function store(value: Model | CanvasResponse) {
     try {
       localStorage.setItem(key, JSON.stringify(value));
     } catch {}
@@ -101,15 +118,19 @@ function browserStorage(boot) {
   return {
     restore() {
       try {
-        return JSON.parse(localStorage.getItem(key)) || boot.draft;
+        const saved = localStorage.getItem(key);
+        return (saved && JSON.parse(saved)) || boot.draft;
       } catch {
         return boot.draft;
       }
     },
     async save(model) {
       store(model);
-      return model;
+      return { updatedAt: '' };
     },
+    // A standalone page has no server, so nothing reaches these.
+    load: noServer,
+    merge: noServer,
     async submit(payload) {
       store(payload);
       return { submission: payload };

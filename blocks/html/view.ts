@@ -4,13 +4,38 @@ import { accentTokens } from '../../web/src/accent.ts';
 import { el } from '../../web/src/dom.ts';
 import { setAnswer } from '../../core/answers.ts';
 import { blockSection, reviewHint } from '../../web/src/answer-ui.ts';
+import type { JSONValue } from '../../core/types.ts';
+import type { ViewContext } from '../../web/src/types.ts';
 import { bridge } from './bridge.ts';
+import type { HtmlAnswer, HtmlBlock } from './schema.ts';
+
+interface ResizeMessage {
+  kind: 'resize';
+  height: number;
+}
+
+interface ValueMessage {
+  kind: 'value';
+  value: JSONValue;
+  meta?: JSONValue;
+}
+
+/** The modifier keys held when the widget saw ⌘↵. */
+interface SubmitMessage {
+  kind: 'submit';
+  meta?: boolean;
+  ctrl?: boolean;
+  shift?: boolean;
+}
+
+/** What the frame posts. The widget's own code can post anything, so every field is checked before it is used. */
+type FrameMessage = { qsheet: string } & (ResizeMessage | ValueMessage | SubmitMessage);
 
 const MAX_PAYLOAD_BYTES = 65536;
 const MIN_HEIGHT = 80;
 const MAX_HEIGHT = 4000;
 
-export function mount(block, answer, ctx) {
+export function mount(block: HtmlBlock, answer: HtmlAnswer, ctx: ViewContext): HTMLElement {
   const section = blockSection(block, 'html-block', { wide: true });
   if (block.label) section.append(el('h2', 'section-title', block.label));
 
@@ -30,7 +55,7 @@ export function mount(block, answer, ctx) {
   const syncReview = reviewHint(section, answer);
   return section;
 
-  function onMessage(event) {
+  function onMessage(event: MessageEvent) {
     // Views have no unmount, so the listener removes itself once the page has replaced this block. Messages from
     // other widgets can arrive before this block is first added, which isn't a reason to stop listening.
     if (!frame.isConnected) {
@@ -38,7 +63,7 @@ export function mount(block, answer, ctx) {
       return;
     }
     wasInPage = true;
-    const message = event.data;
+    const message: FrameMessage | null = event.data;
     if (event.source !== frame.contentWindow || message?.qsheet !== channel) return;
     if (message.kind === 'resize' && Number.isFinite(message.height)) {
       frame.style.height = Math.max(MIN_HEIGHT, Math.min(MAX_HEIGHT, message.height)) + 'px';
@@ -49,7 +74,7 @@ export function mount(block, answer, ctx) {
     if (message.kind === 'value') recordValue(message);
   }
 
-  function recordValue({ value, meta }) {
+  function recordValue({ value, meta }: ValueMessage) {
     try {
       // The bridge checks this too, but the widget can post messages without it.
       if (new TextEncoder().encode(JSON.stringify({ value, meta })).length > MAX_PAYLOAD_BYTES)
@@ -66,7 +91,7 @@ export function mount(block, answer, ctx) {
 }
 
 /** Repeats the frame's ⌘↵ on the page, where the submit shortcut is handled. */
-function forwardSubmit({ meta, ctrl, shift }) {
+function forwardSubmit({ meta, ctrl, shift }: SubmitMessage) {
   window.dispatchEvent(
     new KeyboardEvent('keydown', {
       key: 'Enter',
@@ -80,7 +105,12 @@ function forwardSubmit({ meta, ctrl, shift }) {
 }
 
 /** The frame's whole document: base styles, the bridge, then the author's HTML. */
-function frameSource(block, answer, ctx, { channel, startHeight }) {
+function frameSource(
+  block: HtmlBlock,
+  answer: HtmlAnswer,
+  ctx: ViewContext,
+  { channel, startHeight }: { channel: string; startHeight: number },
+): string {
   const nonce = ctx.boot?.cspNonce;
   const nonceAttribute = nonce ? ` nonce="${nonce}"` : '';
   const accent = accentTokens(ctx.boot?.accent)?.light.accent || '#37706a';

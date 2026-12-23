@@ -1,9 +1,14 @@
 // Nothing a person typed may be lost: not when the server stops, not to another tab, and not to a new revision.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import type { Store } from '../cli/store.ts';
 import { startDaemon } from '../cli/daemon.ts';
 import { mergeChanges } from '../core/merge.ts';
-import { browserFixture } from './browser-helper.ts';
+import type { BrowserContext, Page } from 'playwright-core';
+import { browserFixture, type BrowserFixture } from './browser-helper.ts';
+import { portOf } from './port-of.ts';
+import { answerAs } from './answer-as.ts';
+import type { ChoiceAnswer } from '../blocks/choice/schema.ts';
 
 const SOURCE = `---
 title: Pick a venue
@@ -21,15 +26,16 @@ options:
 `;
 const REVISED = SOURCE.replace('Two questions.', 'Two questions, reworded.');
 
-const note = (page) => page.locator('#generalNote');
-const status = (page) => page.locator('.footer-status');
-const pick = (page, label) => page.locator('[data-block-id=venue]').getByText(label, { exact: true }).click();
-const draftOf = (store, c) => store.get(c.meta.id).draft;
-const saved = (page) =>
-  page.waitForFunction(() => /^Saved/.test(document.querySelector('.footer-status').textContent));
-const ready = (page) => page.waitForFunction(() => window.__QSHEET_READY__ === true);
+const note = (page: Page) => page.locator('#generalNote');
+const status = (page: Page) => page.locator('.footer-status');
+const pick = (page: Page, label: string) =>
+  page.locator('[data-block-id=venue]').getByText(label, { exact: true }).click();
+const draftOf = (store: Store, c: { meta: { id: string } }) => store.get(c.meta.id).draft!;
+const saved = (page: Page) =>
+  page.waitForFunction(() => /^Saved/.test(document.querySelector('.footer-status')!.textContent!));
+const ready = (page: Page) => page.waitForFunction(() => window.__QSHEET_READY__ === true);
 
-async function openTab(context, page) {
+async function openTab(context: BrowserContext, page: Page) {
   const other = await context.newPage();
   await other.goto(page.url());
   await ready(other);
@@ -80,8 +86,9 @@ test('reloading straight after typing keeps the text', { timeout: 60000 }, async
 
 test('an answer typed while the server is down is saved once it is back', { timeout: 90000 }, async (t) => {
   const { page, store, c, server } = await browserFixture(t, { source: SOURCE });
-  const { port } = server.address();
-  const stop = (daemon) => new Promise((resolve) => (daemon.close(resolve), daemon.closeAllConnections()));
+  const port = portOf(server);
+  const stop = (daemon: BrowserFixture['server']) =>
+    new Promise((resolve) => (daemon.close(resolve), daemon.closeAllConnections()));
   await stop(server);
   await note(page).fill('typed offline');
   await status(page).filter({ hasText: "Can't reach qsheet" }).waitFor();
@@ -113,9 +120,11 @@ test('two tabs add to each other, and submitting in one closes the other', { tim
   await note(page).fill('from the first tab');
   await saved(page);
   await pick(other, 'The park');
-  await other.waitForFunction(() => document.querySelector('#generalNote').value === 'from the first tab');
+  await other.waitForFunction(
+    () => document.querySelector<HTMLTextAreaElement>('#generalNote')!.value === 'from the first tab',
+  );
   assert.equal(draftOf(store, c).general_note, 'from the first tab');
-  assert.equal(draftOf(store, c).blocks.venue.value, 'park');
+  assert.equal(answerAs<ChoiceAnswer>(draftOf(store, c), 'venue').value, 'park');
 
   // The first tab hasn't seen the pick. Its text field keeps focus and text while the pick arrives.
   await note(page).fill('from the first tab, longer');
@@ -123,9 +132,9 @@ test('two tabs add to each other, and submitting in one closes the other', { tim
   assert.equal(await note(page).evaluate((node) => node === document.activeElement), true);
   await page.keyboard.press('Meta+Enter');
   await page.locator('.readonly-banner').waitFor();
-  const { submission } = store.get(c.meta.id);
+  const submission = store.get(c.meta.id).submission!;
   assert.equal(submission.general_note, 'from the first tab, longer');
-  assert.equal(submission.blocks.venue.value, 'park');
+  assert.equal(answerAs<ChoiceAnswer>(submission, 'venue').value, 'park');
 
   await other.locator('.readonly-banner').waitFor();
   assert.equal(await note(other).inputValue(), 'from the first tab, longer');
@@ -150,6 +159,6 @@ test('answers given after a new revision came out carry over to it', { timeout: 
   await page.getByText('Two questions, reworded.').waitFor();
   await ready(page);
   assert.equal(await note(page).inputValue(), 'before and after');
-  assert.equal(draftOf(store, c).blocks.venue.value, 'hall');
+  assert.equal(answerAs<ChoiceAnswer>(draftOf(store, c), 'venue').value, 'hall');
   assert.equal(draftOf(store, c).rev, 2);
 });

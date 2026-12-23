@@ -1,13 +1,21 @@
+import type { CanvasMeta } from '../../core/types.ts';
 import { art } from './art.ts';
 import { canvasCaption, isPending, joinKnown } from './canvas-labels.ts';
 import { button, el, replaceLinks } from './dom.ts';
+import type { Wire } from './types.ts';
 
 /**
  * The sidebar: the way back to the Inbox, then the canvases. Starts with only the pending ones. Call `show` with each
  * new list; the chosen tab stays.
  */
-export function createSidebarList({ currentId, href }) {
-  let canvases = [];
+export function createSidebarList({
+  currentId,
+  href,
+}: {
+  currentId: string | undefined;
+  href: Wire['href'];
+}) {
+  let canvases: CanvasMeta[] = [];
   let pendingOnly = true;
   const openInbox = () => (location.href = href());
   const rail = el('aside', 'rail');
@@ -15,7 +23,7 @@ export function createSidebarList({ currentId, href }) {
   rail.setAttribute('aria-label', 'Canvas inbox');
 
   const list = el('nav', 'rail-list');
-  const choose = (onlyPending) => {
+  const choose = (onlyPending: boolean) => {
     pendingOnly = onlyPending;
     render();
   };
@@ -46,7 +54,7 @@ export function createSidebarList({ currentId, href }) {
       );
   }
 
-  function show(latest) {
+  function show(latest: CanvasMeta[]) {
     canvases = latest;
     render();
   }
@@ -54,7 +62,7 @@ export function createSidebarList({ currentId, href }) {
   return { node: rail, show };
 }
 
-function head(openInbox) {
+function head(openInbox: () => void) {
   const mark = el('span', 'brand-mark');
   mark.setAttribute('aria-hidden', 'true');
   mark.append(art('icon'));
@@ -65,13 +73,16 @@ function head(openInbox) {
   return node;
 }
 
-function markPressed(tab, pressed) {
+function markPressed(tab: HTMLElement, pressed: boolean) {
   tab.classList.toggle('active', pressed);
   tab.setAttribute('aria-pressed', String(pressed));
 }
 
 /** Two lines: the title, then project · harness (if known) · revision. */
-function canvasLink(canvas, { href, isCurrent, showStatus }) {
+function canvasLink(
+  canvas: CanvasMeta,
+  { href, isCurrent, showStatus }: { href: Wire['href']; isCurrent: boolean; showStatus: boolean },
+) {
   const link = el('a', `rail-item${isCurrent ? ' active' : ''}`);
   link.href = href(canvas.id);
   if (isCurrent) link.setAttribute('aria-current', 'page');

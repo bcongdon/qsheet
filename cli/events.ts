@@ -1,13 +1,37 @@
 // The live event stream (server-sent events). Events come from watching the store's files rather than from the
 // daemon's own writes, so changes made by the CLI while the daemon runs show up too.
 import fs from 'node:fs';
+import type { ServerResponse } from 'node:http';
 import path from 'node:path';
+import { messageOf } from '../core/errors.ts';
+import type { CanvasMeta, CanvasResponse, SubmissionStatus } from '../core/types.ts';
 
 const SETTLE_MS = 15;
 const ALL = Symbol('every canvas');
 
+/** One line of the stream. `event` is its name, such as `canvas.created` or `submitted`. */
+export interface FeedEvent {
+  event: string;
+  /** The canvas it is about. */
+  id: string;
+  rev?: number;
+  session?: string;
+  path?: string;
+  submissionId?: string;
+  status?: SubmissionStatus;
+}
+
+interface Subscriber {
+  /** Undefined for a stream of every canvas. */
+  id: string | undefined;
+  res: ServerResponse;
+}
+
 /** What happened to a canvas between two looks at its meta.json, if anything worth telling. */
-export function describeChange(previous, meta) {
+export function describeChange(
+  previous: CanvasMeta | undefined,
+  meta: CanvasMeta,
+): 'created' | 'updated' | 'archived' | null {
   if (!previous) return 'created';
   if (previous.currentRev !== meta.currentRev) return 'updated';
   if (previous.status !== meta.status && meta.status === 'archived') return 'archived';
@@ -15,15 +39,15 @@ export function describeChange(previous, meta) {
 }
 
 /** Undefined when the file is missing or can't be read as JSON, for example because it is still being replaced. */
-function tryReadJSON(file) {
+function tryReadJSON<T>(file: string): T | undefined {
   try {
-    return JSON.parse(fs.readFileSync(file, 'utf8'));
+    return JSON.parse(fs.readFileSync(file, 'utf8')) as T;
   } catch {
     return undefined;
   }
 }
 
-function submissionFiles(dir) {
+function submissionFiles(dir: string): string[] {
   try {
     return fs.readdirSync(dir).filter((name) => name.endsWith('.json') && !name.includes('.tmp.'));
   } catch {
@@ -32,15 +56,15 @@ function submissionFiles(dir) {
 }
 
 export class EventFeed {
-  #canvasesDir;
-  #subscribers = new Set();
-  #known = new Map();
-  #announced = new Set();
-  #watcher;
-  #pendingScan;
-  #changed = new Set();
+  #canvasesDir: string;
+  #subscribers = new Set<Subscriber>();
+  #known = new Map<string, CanvasMeta>();
+  #announced = new Set<string>();
+  #watcher: fs.FSWatcher;
+  #pendingScan: NodeJS.Timeout | undefined;
+  #changed = new Set<string | typeof ALL>();
 
-  constructor(canvasesDir) {
+  constructor(canvasesDir: string) {
     this.#canvasesDir = canvasesDir;
     this.scan({ silent: true });
     // A single recursive filesystem subscription also observes CLI writes, without polling.
@@ -52,7 +76,7 @@ export class EventFeed {
   }
 
   /** Stream events to a response until it closes: one canvas's, or everything when `id` is undefined. */
-  subscribe(res, id) {
+  subscribe(res: ServerResponse, id?: string): void {
     res.writeHead(200, {
       'Content-Type': 'text/event-stream',
       'Cache-Control': 'no-cache',
@@ -65,7 +89,7 @@ export class EventFeed {
     res.on('close', () => this.#subscribers.delete(subscriber));
   }
 
-  publish(event) {
+  publish(event: FeedEvent): void {
     const message = `event: ${event.event}\ndata: ${JSON.stringify(event)}\n\n`;
     for (const { id, res } of this.#subscribers) {
       if (!id || id === event.id) res.write(message);
@@ -73,21 +97,24 @@ export class EventFeed {
   }
 
   /** Publish whatever changed since the last scan, in the canvases named or in all of them. */
-  scan({ silent = false, ids = fs.readdirSync(this.#canvasesDir) } = {}) {
+  scan({
+    silent = false,
+    ids = fs.readdirSync(this.#canvasesDir),
+  }: { silent?: boolean; ids?: Iterable<string> } = {}): void {
     for (const id of ids) {
       if (!/^g_[a-z2-7]+$/.test(id)) continue;
-      const meta = tryReadJSON(path.join(this.#canvasesDir, id, 'meta.json'));
+      const meta = tryReadJSON<CanvasMeta>(path.join(this.#canvasesDir, id, 'meta.json'));
       if (!meta) continue;
       this.#scanMeta(id, meta, silent);
       this.#scanSubmissions(id, meta, silent);
     }
   }
 
-  endStreams() {
+  endStreams(): void {
     for (const { res } of this.#subscribers) res.end();
   }
 
-  close() {
+  close(): void {
     clearTimeout(this.#pendingScan);
     this.#watcher.close();
     this.endStreams();
@@ -98,25 +125,25 @@ export class EventFeed {
     const changed = this.#changed;
     this.#changed = new Set();
     try {
-      this.scan(changed.has(ALL) ? {} : { ids: changed });
+      this.scan(changed.has(ALL) ? {} : { ids: [...changed].filter((id) => typeof id === 'string') });
     } catch (error) {
-      process.stderr.write(`qsheet filesystem event: ${error.message}\n`);
+      process.stderr.write(`qsheet filesystem event: ${messageOf(error)}\n`);
     }
   }
 
-  #scanMeta(id, meta, silent) {
+  #scanMeta(id: string, meta: CanvasMeta, silent: boolean) {
     const change = describeChange(this.#known.get(id), meta);
     this.#known.set(id, meta);
     if (change && !silent)
       this.publish({ event: `canvas.${change}`, id, rev: meta.currentRev, session: meta.session });
   }
 
-  #scanSubmissions(id, meta, silent) {
+  #scanSubmissions(id: string, meta: CanvasMeta, silent: boolean) {
     const dir = path.join(this.#canvasesDir, id, 'submissions');
     for (const name of submissionFiles(dir)) {
       const file = path.join(dir, name);
       if (this.#announced.has(file)) continue;
-      const submission = tryReadJSON(file);
+      const submission = tryReadJSON<CanvasResponse>(file);
       if (!submission) continue;
       this.#announced.add(file);
       if (silent) continue;

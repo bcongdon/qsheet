@@ -4,23 +4,23 @@ import path from 'node:path';
 import { browserFixture, root } from '../test/browser-helper.ts';
 
 const out = path.join(root, 'docs/screenshots');
-const cleanup = [];
+const cleanup: (() => unknown)[] = [];
 const { page, base, canvases } = await browserFixture({ after: (fn) => cleanup.push(fn) });
 await page.setViewportSize({ width: 1360, height: 900 });
 
-const canvasUrl = (example) => `/c/${canvases[example].meta.id}`;
-async function open(where) {
+const canvasUrl = (example: string) => `/c/${canvases[example].meta.id}`;
+async function open(where: string) {
   await page.goto(base + where);
   await page.waitForFunction(() => window.__QSHEET_READY__ === true);
   await page.waitForTimeout(800);
 }
-async function shoot(name) {
-  await page.evaluate(() => document.activeElement.blur());
+async function shoot(name: string) {
+  await page.evaluate(() => (document.activeElement as HTMLElement).blur());
   await page.mouse.move(0, 0);
   await page.waitForTimeout(400);
   await page.screenshot({ path: path.join(out, `qsheet-${name}.png`), animations: 'disabled' });
 }
-async function shootBothThemes(name) {
+async function shootBothThemes(name: string) {
   await shoot(`${name}-light`);
   await page.locator('#topbarThemeToggleBtn').click();
   await shoot(`${name}-dark`);

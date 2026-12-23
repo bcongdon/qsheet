@@ -1,3 +1,4 @@
+import type { Wire } from './types.ts';
 import { readSetting, writeSetting } from './settings.ts';
 import { createSidebarList } from './sidebar-list.ts';
 import { sidebarEdge } from './sidebar-resize.ts';
@@ -8,7 +9,19 @@ const CLOSED = 'rail-collapsed';
  * The sidebar's visibility and contents (sidebar-resize.ts has its width). It stays as the user last left it; until they choose, `startsClosed`
  * decides. On narrow screens it covers the page, so there it always starts closed and toggling isn't remembered.
  */
-export function createSidebar({ shell, main, startsClosed, currentId, href }) {
+export function createSidebar({
+  shell,
+  main,
+  startsClosed,
+  currentId,
+  href,
+}: {
+  shell: HTMLElement;
+  main: HTMLElement;
+  startsClosed: boolean;
+  currentId: string | undefined;
+  href: Wire['href'];
+}) {
   const list = createSidebarList({ currentId, href });
   shell.prepend(list.node, sidebarEdge(shell));
   const narrow = matchMedia('(max-width:1079px)');
@@ -19,7 +32,7 @@ export function createSidebar({ shell, main, startsClosed, currentId, href }) {
   function toggle() {
     const hadFocus = list.node.contains(document.activeElement);
     const nowClosed = shell.classList.toggle(CLOSED);
-    if (hadFocus) document.querySelector('#railToggleBtn')?.focus();
+    if (hadFocus) document.querySelector<HTMLElement>('#railToggleBtn')?.focus();
     if (!narrow.matches) writeSetting('sidebar', nowClosed ? 'closed' : 'open');
   }
 

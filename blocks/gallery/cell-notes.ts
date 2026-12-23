@@ -2,29 +2,50 @@
 // lightbox; `write` keeps the two in step.
 import { el, button } from '../../web/src/dom.ts';
 import { textField } from '../../web/src/answer-ui.ts';
+import type { Gallery } from './view.ts';
 import { cellKey, moveTo, shotLabel } from './state.ts';
 
-export function createCellNotes(gallery) {
-  const { answer, ctx, state } = gallery;
-  const strips = new Map(); // cell key → the strip in the grid
-  let editor = null; // the open one: { key, original, node }
-
-  const noteText = (key) => answer.cell_notes[key] || '';
-
+export interface CellNotes {
+  noteText(key: string): string;
   /** Saves on every keystroke; `text` may come from the grid's editor or from the lightbox. */
-  function write(key, text) {
-    answer.cell_notes[key] = text;
+  write(key: string, text: string): void;
+  /** The "Note" button that appears over a screenshot, and the strip that shows its note. */
+  drawControls(variantIndex: number, screenIndex: number): HTMLElement[];
+  /** Opens the editor under a screenshot; by default, the current one. */
+  edit(variantIndex?: number, screenIndex?: number): void;
+  /** Closes the editor if it's open. `cancel` puts the old note back. */
+  close(options?: { cancel?: boolean; returnFocus?: boolean }): void;
+  forgetStrips(): void;
+}
+
+interface Editor {
+  key: string;
+  original: string;
+  node: HTMLElement;
+}
+
+export function createCellNotes(gallery: Gallery): CellNotes {
+  const { answer, ctx, state } = gallery;
+  const strips = new Map<string, HTMLButtonElement>(); // cell key → the strip in the grid
+  let editor: Editor | null = null; // the open one
+
+  // view.ts adds `cell_notes` whenever notes are on, and nothing here runs when they aren't.
+  const cellNotes = answer.cell_notes as Record<string, string>;
+
+  const noteText = (key: string) => cellNotes[key] || '';
+
+  function write(key: string, text: string) {
+    cellNotes[key] = text;
     const strip = strips.get(key);
     if (strip) {
       strip.hidden = !text;
-      strip.querySelector('.cell-note-text').textContent = text;
+      (strip.querySelector('.cell-note-text') as Element).textContent = text;
     }
     gallery.lightbox.showNote(key, text);
     ctx.changed();
   }
 
-  /** The "Note" button that appears over a screenshot, and the strip that shows its note. */
-  function drawControls(variantIndex, screenIndex) {
+  function drawControls(variantIndex: number, screenIndex: number) {
     const key = cellKey(state, variantIndex, screenIndex);
     const noteButton = button('Note', () => edit(variantIndex, screenIndex), 'shot-action-btn');
     noteButton.dataset.focusKey = `note:${key}`;
@@ -43,7 +64,6 @@ export function createCellNotes(gallery) {
     return [actions, strip];
   }
 
-  /** Opens the editor under a screenshot; by default, the current one. */
   function edit(variantIndex = state.variantIndex, screenIndex = state.screenIndex) {
     if (!gallery.notesAllowed || ctx.readonly) return;
     close({ returnFocus: false });
@@ -71,14 +91,14 @@ export function createCellNotes(gallery) {
       close({ cancel: event.key === 'Escape' });
     });
     node.addEventListener('focusout', (event) => {
-      if (editor?.node === node && !node.contains(event.relatedTarget)) close({ returnFocus: false });
+      if (editor?.node === node && !node.contains(event.relatedTarget as Node | null))
+        close({ returnFocus: false });
     });
     editor = { key, original: input.value, node };
     tile.append(node);
     input.focus();
   }
 
-  /** Closes the editor if it's open. `cancel` puts the old note back. */
   function close({ cancel = false, returnFocus = true } = {}) {
     if (!editor) return;
     const { key, original, node } = editor;

@@ -1,5 +1,6 @@
 // Small helpers for reading requests and writing responses.
 import fs from 'node:fs';
+import type { IncomingMessage, OutgoingHttpHeaders, ServerResponse } from 'node:http';
 import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { promisify } from 'node:util';
@@ -11,7 +12,7 @@ const MAX_BODY_BYTES = 4 * 1024 * 1024;
 
 const JSON_TYPE = 'application/json; charset=utf-8';
 
-const MIME_TYPES = {
+const MIME_TYPES: Record<string, string> = {
   '.js': 'text/javascript',
   '.css': 'text/css',
   '.html': 'text/html',
@@ -25,22 +26,31 @@ const MIME_TYPES = {
   '.json': 'application/json',
 };
 
-export const typeOf = (name) => MIME_TYPES[path.extname(name).toLowerCase()] || 'application/octet-stream';
+export const typeOf = (name: string): string =>
+  MIME_TYPES[path.extname(name).toLowerCase()] || 'application/octet-stream';
 
 const COMPRESSIBLE = /^(text\/|application\/json|image\/svg)/;
 const WORTH_COMPRESSING = 1024;
 
 /** The best compression this browser takes, or null for a type that is compressed already. */
-export function encodingFor(req, type) {
+export type Encoding = 'br' | 'gzip';
+
+export function encodingFor(req: IncomingMessage, type: string): Encoding | null {
   if (!COMPRESSIBLE.test(type)) return null;
   const accepted = String(req.headers['accept-encoding'] || '');
   return (
-    ['br', 'gzip'].find((encoding) => new RegExp(`\\b${encoding}\\b(?!;q=0(?:\\D|$))`).test(accepted)) || null
+    (['br', 'gzip'] as const).find((encoding) =>
+      new RegExp(`\\b${encoding}\\b(?!;q=0(?:\\D|$))`).test(accepted),
+    ) || null
   );
 }
 
 /** `best` takes about ten times as long, for something that is kept. */
-export function compress(bytes, encoding, { best = false } = {}) {
+export function compress(
+  bytes: Buffer,
+  encoding: Encoding,
+  { best = false }: { best?: boolean } = {},
+): Promise<Buffer> {
   if (encoding === 'gzip') return promisify(zlib.gzip)(bytes, { level: best ? 9 : 6 });
   return promisify(zlib.brotliCompress)(bytes, {
     params: {
@@ -50,13 +60,18 @@ export function compress(bytes, encoding, { best = false } = {}) {
   });
 }
 
-export const isUnchanged = (req, etag) =>
+export const isUnchanged = (req: IncomingMessage, etag: string): boolean =>
   String(req.headers['if-none-match'] || '')
     .split(',')
     .some((known) => known.trim().replace(/^W\//, '') === etag);
 
 /** Send text that is made for this request, such as a page. */
-export async function sendText(req, res, text, type) {
+export async function sendText(
+  req: IncomingMessage,
+  res: ServerResponse,
+  text: string,
+  type: string,
+): Promise<void> {
   const bytes = Buffer.from(text);
   const encoding = bytes.length > WORTH_COMPRESSING ? encodingFor(req, type) : null;
   const body = encoding ? await compress(bytes, encoding) : bytes;
@@ -70,16 +85,23 @@ export async function sendText(req, res, text, type) {
   res.end(body);
 }
 
-export function sendJSON(res, data, status = 200) {
+export function sendJSON(res: ServerResponse, data: unknown, status = 200): void {
   res.writeHead(status, { 'Content-Type': JSON_TYPE, 'Cache-Control': 'no-store' });
   res.end(JSON.stringify(data));
 }
 
 /** The same for answers that can be long. */
-export const sendLongJSON = (req, res, data) => sendText(req, res, JSON.stringify(data), JSON_TYPE);
+export const sendLongJSON = (req: IncomingMessage, res: ServerResponse, data: unknown): Promise<void> =>
+  sendText(req, res, JSON.stringify(data), JSON_TYPE);
 
 /** Send a file from inside `root`. `name` comes from the URL, so it can't be trusted to stay there. */
-export async function sendFile(req, res, root, name, headers = {}) {
+export async function sendFile(
+  req: IncomingMessage,
+  res: ServerResponse,
+  root: string,
+  name: string,
+  headers: OutgoingHttpHeaders = {},
+): Promise<void> {
   const file = jailedPath(root, decodeURIComponent(name));
   // Opened before answering, so that a file that can't be read gets an error rather than a broken download.
   const handle = await fs.promises.open(file);
@@ -109,8 +131,9 @@ export async function sendFile(req, res, root, name, headers = {}) {
   }
 }
 
-export async function readBody(req) {
-  const chunks = [];
+/** The request's JSON body, or `{}` when it has none. */
+export async function readBody(req: IncomingMessage): Promise<unknown> {
+  const chunks: Buffer[] = [];
   let length = 0;
   for await (const chunk of req) {
     length += chunk.length;

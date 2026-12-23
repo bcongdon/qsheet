@@ -1,7 +1,8 @@
-import { authHeaders, localURL, settings } from './config.ts';
+import type { Options } from './args.ts';
+import { authHeaders, localURL, settings, type Settings } from './config.ts';
 import { isFunneled } from './tailscale.ts';
 
-async function checkDaemon({ port, token }) {
+async function checkDaemon({ port, token }: Pick<Settings, 'port' | 'token'>): Promise<string> {
   try {
     const response = await fetch(`${localURL(port)}/api/health`, {
       headers: authHeaders(token),
@@ -13,7 +14,7 @@ async function checkDaemon({ port, token }) {
   }
 }
 
-async function checkPublicURL(publicUrl) {
+async function checkPublicURL(publicUrl: string): Promise<string> {
   try {
     const response = await fetch(publicUrl, { signal: AbortSignal.timeout(2000) });
     return `Public URL: ${response.status}`;
@@ -23,7 +24,7 @@ async function checkPublicURL(publicUrl) {
 }
 
 /** Check the setup. `ok` is false only for what stops qsheet from working at all. */
-export async function doctor(options = {}) {
+export async function doctor(options: Options = {}): Promise<{ ok: boolean; lines: string[] }> {
   const config = settings(options);
   const isLocalOnly = config.publicUrl === localURL(config.port);
   const ok = Number(process.versions.node.split('.')[0]) >= 22;

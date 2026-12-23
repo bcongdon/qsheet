@@ -1,28 +1,29 @@
 // Lock files, so that the daemon and CLI processes working on the same store take turns.
 import fs from 'node:fs';
-import { httpError } from '../core/errors.ts';
+import { errorField, httpError } from '../core/errors.ts';
 
 const STALE_LOCK_MS = 3000;
 const WAIT_MS = 5;
 const GIVE_UP_MS = 3000;
 
 /** Whether the process that took a lock is gone. */
-function isStale(lock) {
-  let pid;
+function isStale(lock: string): boolean {
+  let pid: unknown;
   try {
-    pid = JSON.parse(fs.readFileSync(lock, 'utf8')).pid;
+    pid = (JSON.parse(fs.readFileSync(lock, 'utf8')) as { pid?: unknown }).pid;
   } catch {}
   // Its owner may not have written its process ID yet, so give it a moment.
-  if (!Number.isInteger(pid) || pid < 1) return Date.now() - fs.statSync(lock).mtimeMs > STALE_LOCK_MS;
+  if (typeof pid !== 'number' || !Number.isInteger(pid) || pid < 1)
+    return Date.now() - fs.statSync(lock).mtimeMs > STALE_LOCK_MS;
   try {
     process.kill(pid, 0);
     return false;
   } catch (error) {
-    return error.code === 'ESRCH';
+    return errorField(error, 'code') === 'ESRCH';
   }
 }
 
-export function removeStaleLock(lock) {
+export function removeStaleLock(lock: string): boolean {
   try {
     if (!isStale(lock)) return false;
     fs.unlinkSync(lock);
@@ -33,25 +34,25 @@ export function removeStaleLock(lock) {
 }
 
 /** Returns the lock's file handle, or null if another process holds it. */
-export function tryLock(lock) {
-  let handle;
+export function tryLock(lock: string): number | null {
+  let handle: number;
   try {
     handle = fs.openSync(lock, 'wx');
   } catch (error) {
-    if (error.code === 'EEXIST') return null;
+    if (errorField(error, 'code') === 'EEXIST') return null;
     throw error;
   }
   fs.writeFileSync(handle, JSON.stringify({ pid: process.pid, at: Date.now() }));
   return handle;
 }
 
-export function releaseLock(lock, handle) {
+export function releaseLock(lock: string, handle: number): void {
   fs.closeSync(handle);
   fs.rmSync(lock, { force: true });
 }
 
 /** Run `action` while holding `lock`. It has to be synchronous and quick: others block until it is done. */
-export function withLock(lock, action) {
+export function withLock<T>(lock: string, action: () => T): T {
   const deadline = Date.now() + GIVE_UP_MS;
   let handle = tryLock(lock);
   while (handle === null) {

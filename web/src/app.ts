@@ -1,6 +1,8 @@
 // Starts the page and connects its parts. Each part owns one thing and lives in its own file; what they share is
 // the state object from page-state.ts. Parts never import each other's instances: they get what they need here.
 import './styles/index.css';
+import { messageOf } from '../../core/errors.ts';
+import type { Boot, CanvasMeta } from '../../core/types.ts';
 import { applyAccent } from './accent.ts';
 import { art } from './art.ts';
 import { renderCanvas } from './canvas-page.ts';
@@ -8,7 +10,7 @@ import { el } from './dom.ts';
 import { createFooter } from './footer.ts';
 import { createInbox } from './inbox.ts';
 import { applyReviewFlags, createModel } from './model.ts';
-import { CLOSED, createPageState, currentPayload, nextPendingCanvas } from './page-state.ts';
+import { CLOSED, createPageState, currentPayload, hasCanvas, nextPendingCanvas } from './page-state.ts';
 import { createPayloadDrawer } from './payload-drawer.ts';
 import { createResetDialog } from './reset-dialog.ts';
 import { createSaving } from './saving.ts';
@@ -18,8 +20,9 @@ import { createSubmit } from './submit.ts';
 import { applySavedTheme } from './theme.ts';
 import { mountTopBar } from './top-bar.ts';
 import { transport } from './transport.ts';
+import type { CanvasEvent, CanvasState } from './types.ts';
 
-const boot = window.__QSHEET_BOOT__ || { mode: 'live', canvases: [] };
+const boot: Boot = window.__QSHEET_BOOT__ || { mode: 'live', canvases: [] };
 const wire = transport(boot);
 const state = createPageState(boot, wire);
 
@@ -72,7 +75,7 @@ const footer = createFooter(state, {
   onDismiss: submission.dismiss,
   onSubmit: submission.submit,
   onNext: openNextCanvas,
-  onLoadRevision: () => location.assign(wire.href(boot.meta.id)),
+  onLoadRevision: () => location.assign(wire.href(onCanvas().boot.meta.id)),
 });
 const topBar = mountTopBar({
   boot,
@@ -95,8 +98,14 @@ installShortcuts({
   submitOrNext: () => (state.readonly ? openNextCanvas() : submission.submit()),
 });
 
+/** The page state, for what only happens on a canvas. */
+function onCanvas(): CanvasState {
+  if (!hasCanvas(state)) throw new Error('There is no canvas on this page');
+  return state;
+}
+
 async function showCanvas() {
-  await renderCanvas(workspace, state, saving.changed);
+  await renderCanvas(workspace, onCanvas(), saving.changed);
   footer.update();
   drawer.update();
 }
@@ -110,38 +119,41 @@ async function refreshCanvases() {
 }
 
 /** Notice what happened to this canvas elsewhere: in another tab, on another device or from the agent. */
-async function followCanvas(latest) {
+async function followCanvas(latest: CanvasMeta | undefined) {
   if (!latest || boot.readonly || state.submitting) return;
+  const { boot: canvasBoot } = onCanvas();
   // The page keeps showing this revision; loading the new one is up to the user.
-  if (latest.currentRev > boot.meta.currentRev) state.newRevision = latest.currentRev;
-  else if (latest.status !== boot.meta.status && CLOSED.includes(latest.status)) await showClosed(latest);
+  if (latest.currentRev > canvasBoot.meta.currentRev) state.newRevision = latest.currentRev;
+  else if (latest.status !== canvasBoot.meta.status && CLOSED.includes(latest.status))
+    await showClosed(latest);
 }
 
-async function showClosed(latest) {
+async function showClosed(latest: CanvasMeta) {
+  const page = onCanvas();
   saving.keepUnsaved();
   if (latest.status !== 'archived') {
     const { draft, submission } = await wire.load();
-    state.model = createModel(boot, submission || draft);
+    state.model = createModel(page.boot, submission || draft);
     state.submission = submission;
   }
-  boot.meta.status = latest.status;
+  page.boot.meta.status = latest.status;
   state.readonly = true;
   await showCanvas();
 }
 
 function openNextCanvas() {
-  const next = nextPendingCanvas(state);
+  const next = nextPendingCanvas(onCanvas());
   if (next) location.href = wire.href(next.id);
 }
 
 function resetAnswers() {
   if (state.readonly) return;
-  state.model = applyReviewFlags(createModel(boot, null), state.arrivedForReview);
+  state.model = applyReviewFlags(createModel(onCanvas().boot, null), state.arrivedForReview);
   saving.changed();
   showCanvas();
 }
 
-async function onServerEvent({ event }) {
+async function onServerEvent({ event }: Pick<CanvasEvent, 'event'>) {
   if (!event.startsWith('canvas.')) return;
   try {
     await refreshCanvases();
@@ -161,12 +173,12 @@ async function start() {
   // So that the space bar and arrows scroll, and Tab starts at the content.
   if (document.activeElement === document.body) workspace.focus({ preventScroll: true });
   if (state.model) await showCanvas();
-  else inbox.show(state.canvases);
+  else inbox?.show(state.canvases);
   window.__QSHEET_READY__ = true;
 }
 
-start().catch((error) => {
+start().catch((error: unknown) => {
   saving.showError(error);
   inbox?.node.remove();
-  workspace.append(art('sorry'), el('div', 'error-banner', error.message));
+  workspace.append(art('sorry'), el('div', 'error-banner', messageOf(error)));
 });

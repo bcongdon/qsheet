@@ -10,26 +10,53 @@
 //   keyboard.ts     shortcuts
 //   blind-order.ts  the shuffle for blind galleries
 import { setAnswer, toggleMulti } from '../../core/answers.ts';
+import type { Block, CanvasBoot } from '../../core/types.ts';
+import type { ViewContext } from '../../web/src/types.ts';
 import { blockSection, reviewHint, textField } from '../../web/src/answer-ui.ts';
 import { el } from '../../web/src/dom.ts';
 import { blindOrder } from './blind-order.ts';
-import { createCellNotes } from './cell-notes.ts';
-import { createGrid } from './grid.ts';
+import { createCellNotes, type CellNotes } from './cell-notes.ts';
+import { createGrid, type Grid } from './grid.ts';
 import { listenForKeys } from './keyboard.ts';
-import { createLightbox } from './lightbox.ts';
+import { createLightbox, type Lightbox } from './lightbox.ts';
 import { syncPicks } from './picks.ts';
-import { createState, toggleBlind, toggleComparing, variantAt } from './state.ts';
-import { createToolbar, drawKeyHints } from './toolbar.ts';
+import type { Density, GalleryAnswer, GalleryBlock } from './schema.ts';
+import { createState, toggleBlind, toggleComparing, variantAt, type GalleryState } from './state.ts';
+import { createToolbar, drawKeyHints, type Toolbar } from './toolbar.ts';
 
-// Hashing the seed is asynchronous and mount() isn't, so the shuffles are worked out before the page is drawn.
-export async function prepare(boot) {
-  for (const block of boot.document?.blocks || [])
-    if (block.type === 'gallery') block._blindOrder = await blindOrder(boot, block);
+/** What the parts of the gallery share. */
+export interface Gallery {
+  block: GalleryBlock;
+  answer: GalleryAnswer;
+  ctx: ViewContext;
+  state: GalleryState;
+  section: HTMLElement;
+  notesAllowed: boolean;
+  canToggleBlind: boolean;
+  /** Picks a variant; by default, the current one. */
+  pick(variantIndex?: number): void;
+  toggleBlind(): void;
+  transpose(): void;
+  setDensity(density: Density): void;
+  toggleComparing(): void;
+  toggleFit(): void;
+  notes: CellNotes;
+  lightbox: Lightbox;
+  grid: Grid;
+  toolbar: Toolbar;
 }
 
-export const fillsPage = (block) => !!block.rows;
+const isGallery = (block: Block): block is GalleryBlock => block.type === 'gallery';
 
-export function mount(block, answer, ctx) {
+// Hashing the seed is asynchronous and mount() isn't, so the shuffles are worked out before the page is drawn.
+export async function prepare(boot: CanvasBoot) {
+  for (const block of boot.document.blocks)
+    if (isGallery(block)) block._blindOrder = await blindOrder(boot, block);
+}
+
+export const fillsPage = (block: GalleryBlock) => !!block.rows;
+
+export function mount(block: GalleryBlock, answer: GalleryAnswer, ctx: ViewContext) {
   const state = createState(block);
   answer.variant_notes ||= {};
   if (block.allow_cell_notes || state.isMatrix) answer.cell_notes ||= {};
@@ -43,6 +70,8 @@ export function mount(block, answer, ctx) {
 
   // Every part gets this one object. The parts call each other through it, but only in response to events,
   // so the order they're created in doesn't matter.
+  // The cast is only for notes, lightbox, grid and toolbar: each is made from `gallery` and so can't be in the
+  // literal. They are all set below, before anything runs.
   const gallery = {
     block,
     answer,
@@ -52,7 +81,6 @@ export function mount(block, answer, ctx) {
     notesAllowed: block.allow_cell_notes ?? state.isMatrix,
     canToggleBlind: !!block.allow_unblind,
 
-    /** Picks a variant; by default, the current one. */
     pick(variantIndex = state.variantIndex) {
       if (ctx.readonly) return;
       const { id } = variantAt(state, variantIndex);
@@ -94,7 +122,7 @@ export function mount(block, answer, ctx) {
       state.fit = !state.fit;
       gallery.lightbox.draw();
     },
-  };
+  } as Gallery;
   gallery.notes = createCellNotes(gallery);
   gallery.lightbox = createLightbox(gallery);
   gallery.grid = createGrid(gallery);
@@ -111,7 +139,7 @@ export function mount(block, answer, ctx) {
   return section;
 }
 
-function drawOverallNote(answer, ctx) {
+function drawOverallNote(answer: GalleryAnswer, ctx: ViewContext) {
   return textField('note-input gallery-overall-note', {
     label: 'Overall gallery note',
     placeholder: 'Overall note...',

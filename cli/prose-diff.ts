@@ -1,13 +1,15 @@
+import type { ProseEdit, ProseSegment } from '../core/types.ts';
+
 /** Where a path on diagonal `k` steps from: down from `k + 1` (an addition) or right from `k - 1` (a removal). */
-function previousDiagonal(furthest, k, depth) {
+function previousDiagonal(furthest: Map<number, number>, k: number, depth: number): number {
   const goesDown =
     k === -depth || (k !== depth && (furthest.get(k - 1) ?? -Infinity) < (furthest.get(k + 1) ?? -Infinity));
   return goesDown ? k + 1 : k - 1;
 }
 
 /** For each number of edits, how far each diagonal had got before that round. */
-function shortestEditTrace(before, after) {
-  const trace = [];
+function shortestEditTrace(before: ProseSegment[], after: ProseSegment[]): Map<number, number>[] {
+  const trace: Map<number, number>[] = [];
   const furthest = new Map([[1, 0]]);
   for (let depth = 0; ; depth++) {
     trace.push(new Map(furthest));
@@ -26,9 +28,9 @@ function shortestEditTrace(before, after) {
 }
 
 /** Myers shortest-edit-path diff of two lists of prose segments, each marked unchanged, added or removed. */
-export function diffProse(before, after) {
+export function diffProse(before: ProseSegment[], after: ProseSegment[]): ProseEdit[] {
   const trace = shortestEditTrace(before, after);
-  const edits = [];
+  const edits: ProseEdit[] = [];
   let x = before.length;
   let y = after.length;
   // Walk the path back from the end.

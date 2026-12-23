@@ -1,11 +1,12 @@
 import { normalizeAccent } from '../../core/accent.ts';
-import { accentTokens, applyAccent } from './accent.ts';
+import { applyAccent, themesOf } from './accent.ts';
+import { messageOf } from '../../core/errors.ts';
 import { button, el } from './dom.ts';
 
 // The default accent's colors in tokens.css: null means "use those".
 const DEFAULT_LIGHT = '#37706a';
 const DEFAULT_DARK = '#79b5aa';
-const PRESETS = [
+const PRESETS: [name: string, value: string | null][] = [
   ['Teal', null],
   ['Blue', '#2563eb'],
   ['Indigo', '#4f46e5'],
@@ -22,10 +23,13 @@ const DRAG_PAUSE_MS = 250;
  * A button showing the current accent, opening a small panel of presets and a custom color. `save` persists the
  * choice; `onApply` runs once a choice settles, for anything that can't follow the CSS tokens by itself.
  */
-export function mountAccentPicker(initial, { save, onApply }) {
+export function mountAccentPicker(
+  initial: unknown,
+  { save, onApply }: { save: (accent: string | null) => Promise<unknown>; onApply: () => void },
+): HTMLElement {
   let current = normalizeAccent(initial);
   let saved = current;
-  let timer;
+  let timer: ReturnType<typeof setTimeout> | undefined;
 
   const swatches = el('div', 'accent-swatches');
   swatches.setAttribute('role', 'group');
@@ -43,7 +47,7 @@ export function mountAccentPicker(initial, { save, onApply }) {
   status.setAttribute('role', 'status');
   status.hidden = true;
 
-  function show(accent) {
+  function show(accent: string | null) {
     current = accent;
     applyAccent(accent);
     markCurrent();
@@ -51,11 +55,11 @@ export function mountAccentPicker(initial, { save, onApply }) {
 
   function markCurrent() {
     for (const node of swatches.children)
-      node.setAttribute('aria-pressed', String((node.dataset.accent || null) === current));
+      node.setAttribute('aria-pressed', String((node.getAttribute('data-accent') || null) === current));
     custom.value = current || DEFAULT_LIGHT;
   }
 
-  function choose(value, delay = 0) {
+  function choose(value: unknown, delay = 0) {
     show(normalizeAccent(value));
     status.hidden = true;
     clearTimeout(timer);
@@ -73,7 +77,7 @@ export function mountAccentPicker(initial, { save, onApply }) {
       if (sent !== current) return;
       show(saved);
       onApply();
-      status.textContent = `Couldn't save: ${error.message}`;
+      status.textContent = `Couldn't save: ${messageOf(error)}`;
       status.hidden = false;
     }
   }
@@ -91,7 +95,7 @@ export function mountAccentPicker(initial, { save, onApply }) {
   return picker;
 }
 
-function panelToggle(panelId) {
+function panelToggle(panelId: string) {
   // The browser opens the panel, through popovertarget.
   const toggle = button('', () => {}, 'icon-btn accent-toggle');
   toggle.setAttribute('popovertarget', panelId);
@@ -101,9 +105,9 @@ function panelToggle(panelId) {
   return toggle;
 }
 
-function swatch(name, value, onChoose) {
+function swatch(name: string, value: string | null, onChoose: () => void) {
   const node = button('', onChoose, 'accent-swatch');
-  const themes = accentTokens(value || DEFAULT_LIGHT);
+  const themes = themesOf(value || DEFAULT_LIGHT);
   node.style.setProperty('--swatch-light', themes.light.accent);
   node.style.setProperty('--swatch-dark', value ? themes.dark.accent : DEFAULT_DARK);
   node.dataset.accent = value || '';

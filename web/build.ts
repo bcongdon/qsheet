@@ -1,4 +1,5 @@
 import { build } from 'esbuild';
+import type { BuildOptions } from 'esbuild';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -7,8 +8,15 @@ const web = path.dirname(fileURLToPath(import.meta.url));
 const root = path.dirname(web);
 fs.rmSync(`${root}/dist`, { recursive: true, force: true });
 fs.mkdirSync(`${root}/dist/vendor/fonts`, { recursive: true });
-const bundle = (options) =>
-  build({ bundle: true, minify: true, logLevel: 'warning', absWorkingDir: web, metafile: true, ...options });
+const bundle = (options: Omit<BuildOptions, 'metafile'>) =>
+  build<BuildOptions & { metafile: true }>({
+    bundle: true,
+    minify: true,
+    logLevel: 'warning',
+    absWorkingDir: web,
+    metafile: true,
+    ...options,
+  });
 const builds = await Promise.all([
   bundle({
     entryPoints: ['node_modules/js-yaml/dist/js-yaml.mjs'],

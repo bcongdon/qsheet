@@ -4,10 +4,10 @@ A block is one kind of question: a list to triage, a choice, a draft. **Each blo
 
 ```
 blocks/
-  schemas.ts        the list of types, for the CLI, server and browser
+  schemas.ts         the list of types, for the CLI, server and browser
   views.ts           the same list, for the browser: views and styles
   choice/
-    schema.ts       what the author may write, and what an answer looks like. Runs in Node and the browser.
+    schema.ts        what the author may write, and what an answer looks like. Runs in Node and the browser.
     view.ts          draws it and records the user's answer. Browser only.
     style.css        styles only this block uses
 ```
@@ -25,7 +25,9 @@ To remove a type, delete its folder and those lines.
 
 ## `schema.ts`
 
-The default export is `defineBlock({ ... })` from `core/block.ts`. `type`, `example`, `validate` and `initialAnswer` are required; `defineBlock` supplies the rest, for a block whose answer is one value with an optional `default`. It runs in Node and the browser, so don't import anything from `node:`.
+Export the type of your question (it extends `Block`) and of its answer. For an answer that is one value, that is `ValueAnswer<...>`; anything else extends `Answer`.
+
+The default export is `defineBlock<YourBlock, YourAnswer>({ ... })` from `core/block.ts`. `type`, `example`, `validate` and `initialAnswer` are required; `defineBlock` supplies the rest, for a block whose answer is one value with an optional `default`. For any other answer the compiler asks for the members it can't supply. It runs in Node and the browser, so don't import anything from `node:`.
 
 | Member | What it does |
 |---|---|
@@ -48,7 +50,7 @@ An unchanged question must keep its signature, or people are asked to check answ
 
 ## `view.ts`
 
-Export `mount(block, answer, ctx)` and return an element. It's called once; after that the view redraws itself. `answer` is the live answer: change it in place, then call `ctx.changed()` to save.
+Export `mount(block, answer, ctx)` and return an element. `ctx` is a `ViewContext` (`web/src/types.ts`). It's called once; after that the view redraws itself. `answer` is the live answer: change it in place, then call `ctx.changed()` to save.
 
 - `ctx.readonly`: draw it, but accept no input.
 - `ctx.boot`: the page's data: `meta`, `document`, `rev`, `basePath`.

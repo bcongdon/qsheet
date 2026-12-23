@@ -2,12 +2,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import type { Locator, Page } from 'playwright-core';
 import { browserFixture } from './browser-helper.ts';
 import { contrast } from '../web/src/accent.ts';
+import type { Boot } from '../core/types.ts';
 import { renderPage } from '../cli/page.ts';
 
-const ready = (page) => page.waitForFunction(() => window.__QSHEET_READY__ === true);
-const loaded = (image) => image.evaluate((node) => node.decode().then(() => node.naturalWidth > 0));
+const ready = (page: Page) => page.waitForFunction(() => window.__QSHEET_READY__ === true);
+const loaded = (image: Locator) =>
+  image.evaluate<boolean, HTMLImageElement>((node) => node.decode().then(() => node.naturalWidth > 0));
 
 test('the Inbox tells an empty queue apart from a search with no matches', { timeout: 60000 }, async (t) => {
   const { page, base, store, canvases, errors } = await browserFixture(t);
@@ -40,26 +43,31 @@ test(
     await page.getByRole('button', { name: 'Dismiss' }).click();
     const banner = page.locator('.readonly-banner');
     await banner.waitFor();
-    const { height } = await banner.boundingBox();
+    const { height } = (await banner.boundingBox())!;
     assert.equal(await banner.locator('img').count(), 0);
     await page.getByRole('button', { name: 'Undo dismiss' }).click();
     await banner.waitFor({ state: 'detached' });
     await page.keyboard.press('Meta+Enter');
     await banner.locator('img').waitFor();
     assert.equal(await loaded(banner.locator('img')), true);
-    assert.equal((await banner.boundingBox()).height, height);
+    assert.equal((await banner.boundingBox())!.height, height);
     assert.equal(store.get(c.meta.id).meta.status, 'submitted');
     await page.goto(`${base}/c/${canvases['matrix-32.md'].meta.id}`);
-    assert.equal(await page.locator('.brand-mark img').evaluate((n) => n.offsetWidth), 24);
+    assert.equal(
+      await page.locator('.brand-mark img').evaluate<number, HTMLImageElement>((n) => n.offsetWidth),
+      24,
+    );
   },
 );
 
 test('a page that cannot be drawn shows the error under the sorry quail', { timeout: 60000 }, async (t) => {
   const { page } = await browserFixture(t);
   await page.addInitScript(() => {
-    window.EventSource = function () {
-      throw new Error('Broken on purpose');
-    };
+    Object.assign(window, {
+      EventSource: function () {
+        throw new Error('Broken on purpose');
+      },
+    });
   });
   await page.goto(new URL('/', page.url()).href);
   await page.locator('.art-sorry').waitFor();
@@ -67,7 +75,7 @@ test('a page that cannot be drawn shows the error under the sorry quail', { time
 });
 
 test('art and favicon follow the base path', () => {
-  const html = renderPage({}, 'n', '/review');
+  const html = renderPage({} as Boot, 'n', '/review');
   assert.match(html, /<link rel="icon" type="image\/png" href="\/review\/assets\/art\/icon\.png\?v=\w{12}">/);
   const art = fs.readFileSync(new URL('../web/src/art.ts', import.meta.url), 'utf8');
   for (const [, file] of art.matchAll(/file: '([^']+)'/g))
@@ -102,7 +110,7 @@ test('an answer gets a check without moving any button', { timeout: 60000 }, asy
         return [left, top, width, height].map((n) => Math.round(n * 10) / 10);
       }),
     );
-  const hasCheck = (name) =>
+  const hasCheck = (name: string) =>
     row
       .getByRole('radio', { name, exact: true })
       .evaluate((node) => getComputedStyle(node, '::before').maskImage.includes('svg'));

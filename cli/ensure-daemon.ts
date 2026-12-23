@@ -1,10 +1,13 @@
 // Makes sure a daemon of this version is running, starting one in the background if it isn't.
 import fs from 'node:fs';
 import http from 'node:http';
+import type { OutgoingHttpHeaders } from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
-import { authHeaders } from './config.ts';
+import { messageOf } from '../core/errors.ts';
+import { authHeaders, type Settings } from './config.ts';
+import type { DaemonHealth } from './daemon.ts';
 import { releaseLock, removeStaleLock, tryLock } from './lock.ts';
 import { PACKAGE_ROOT, VERSION, buildId } from './package-info.ts';
 
@@ -12,18 +15,29 @@ const DAEMON_SCRIPT = fileURLToPath(new URL('./daemon.ts', import.meta.url));
 const LOCK_TIMEOUT_MS = 3000;
 const START_TIMEOUT_MS = 2500;
 
+/** Where the daemon listens, and the token it asks for. */
+interface Address {
+  port: number;
+  token?: string;
+}
+
 const pause = (ms = 40) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** One JSON request to the daemon. Rejects when it can't be reached, is slow or answers with an error. */
-function request({ port, token }, method, pathname, body) {
+function request(
+  { port, token }: Address,
+  method: string,
+  pathname: string,
+  body?: unknown,
+): Promise<unknown> {
   const data = body === undefined ? undefined : JSON.stringify(body);
-  const headers = authHeaders(token);
+  const headers: OutgoingHttpHeaders = authHeaders(token);
   if (data) {
     headers['Content-Type'] = 'application/json';
     headers['X-Qsheet-Request'] = '1';
     headers['Content-Length'] = Buffer.byteLength(data);
   }
-  return new Promise((resolve, reject) => {
+  return new Promise<unknown>((resolve, reject) => {
     const req = http.request({ host: '127.0.0.1', port, path: pathname, method, headers }, (res) => {
       let text = '';
       res.setEncoding('utf8');
@@ -31,7 +45,7 @@ function request({ port, token }, method, pathname, body) {
         text += chunk;
       });
       res.on('end', () => {
-        if (res.statusCode >= 400) return reject(new Error(`HTTP ${res.statusCode}: ${text}`));
+        if ((res.statusCode ?? 0) >= 400) return reject(new Error(`HTTP ${res.statusCode}: ${text}`));
         try {
           resolve(JSON.parse(text));
         } catch {
@@ -45,9 +59,10 @@ function request({ port, token }, method, pathname, body) {
   });
 }
 
-const health = (address) => request(address, 'GET', '/api/health');
+// What the daemon says about itself comes over the wire, so it is taken as the daemon's own shape.
+const health = async (address: Address) => (await request(address, 'GET', '/api/health')) as DaemonHealth;
 
-async function tryHealth(address) {
+async function tryHealth(address: Address): Promise<DaemonHealth | null> {
   try {
     return await health(address);
   } catch {
@@ -55,14 +70,14 @@ async function tryHealth(address) {
   }
 }
 
-async function stopDaemon(address) {
+async function stopDaemon(address: Address): Promise<void> {
   for (let attempt = 0; ; attempt++) {
     try {
       await request(address, 'POST', '/api/admin/shutdown', {});
       break;
     } catch (error) {
       // 409: it is saving a submission.
-      if (!error.message.startsWith('HTTP 409') || attempt >= 50) throw error;
+      if (!messageOf(error).startsWith('HTTP 409') || attempt >= 50) throw error;
       await pause();
     }
   }
@@ -77,11 +92,11 @@ async function stopDaemon(address) {
  * Another copy of qsheet at the same version is fine; two copies would otherwise keep replacing each other. A daemon
  * that doesn't say where it runs from is older than this check.
  */
-const isCurrent = ({ version, root, build }) =>
+const isCurrent = ({ version, root, build }: DaemonHealth): boolean =>
   version === VERSION && !!root && (root !== PACKAGE_ROOT || build === buildId());
 
 /** The running daemon's health, or null if one has to be started. Stops one running older code, as after a pull. */
-async function findCompatible(directory, address) {
+async function findCompatible(directory: string, address: Address): Promise<DaemonHealth | null> {
   const current = await tryHealth(address);
   if (!current) return null;
   if (current.store && path.resolve(current.store) !== directory)
@@ -91,7 +106,14 @@ async function findCompatible(directory, address) {
   return null;
 }
 
-function spawnDaemon(directory, logFile, { port, fixedPublicUrl, token, safeHtml }) {
+/** What the daemon is started with. */
+type StartOptions = Pick<Settings, 'port' | 'fixedPublicUrl' | 'token' | 'safeHtml'>;
+
+function spawnDaemon(
+  directory: string,
+  logFile: string,
+  { port, fixedPublicUrl, token, safeHtml }: StartOptions,
+): void {
   const log = fs.openSync(logFile, 'a');
   try {
     const child = spawn(process.execPath, [DAEMON_SCRIPT], {
@@ -112,7 +134,11 @@ function spawnDaemon(directory, logFile, { port, fixedPublicUrl, token, safeHtml
   }
 }
 
-async function startAndWait(directory, address, options) {
+async function startAndWait(
+  directory: string,
+  address: Address,
+  options: StartOptions,
+): Promise<DaemonHealth> {
   const logFile = path.join(directory, 'daemon.log');
   spawnDaemon(directory, logFile, options);
   const deadline = Date.now() + START_TIMEOUT_MS;
@@ -125,7 +151,13 @@ async function startAndWait(directory, address, options) {
 }
 
 /** Returns the daemon's health. Another CLI can safely race this: an O_EXCL lock lets only one of them spawn. */
-export async function ensureDaemon({ store, port = 4242, fixedPublicUrl, token, safeHtml = false }) {
+export async function ensureDaemon({
+  store,
+  port = 4242,
+  fixedPublicUrl,
+  token,
+  safeHtml = false,
+}: Pick<Settings, 'store'> & Partial<StartOptions>): Promise<DaemonHealth> {
   const directory = path.resolve(store);
   const address = { port, token };
   const running = await findCompatible(directory, address);

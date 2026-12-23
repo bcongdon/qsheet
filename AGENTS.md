@@ -7,7 +7,7 @@ A decision canvas for agents: an agent writes Markdown with question blocks, a p
 | Path | What it is | Runs in |
 |---|---|---|
 | `blocks/<type>/` | One folder per question type: rules, view and styles. **Start with [blocks/README.md](blocks/README.md) to add or change one.** | both |
-| `core/` | Answers and who chose them, the response JSON, validation helpers | both |
+| `core/` | Answers and who chose them, the response JSON, validation helpers. **`types.ts` has every shared shape**: what is stored, sent and read back | both |
 | `cli/` | Commands, the local server, the store on disk. `routes.ts` lists the endpoints, `store.ts` is the entry to storage | Node |
 | `web/src/` | The page around the blocks. `app.ts` wires the parts together and reads as a table of contents | browser |
 | `web/src/styles/` | One file per area. All colors are in `tokens.css` | browser |
@@ -22,7 +22,7 @@ A page's life: `cli/dsl-parser.ts` parses it with the block schemas, `cli/store.
 ```sh
 ./scripts/setup.sh    # once: installs the pinned build tools (needs pnpm) and builds
 npm run format        # Prettier; run it instead of formatting by hand
-npm run check         # lint, build and every test. Run it before you say something works
+npm run check         # lint, types, build and every test. Run it before you say something works
 ```
 
 - Browser tests use local Chrome on macOS; set `CHROME_PATH` elsewhere. They need loopback and file watching, so a sandbox may have to allow those. Don't skip tests to hide sandbox errors.
@@ -36,6 +36,8 @@ npm run check         # lint, build and every test. Run it before you say someth
 
 - No runtime dependencies. The CLI uses Node 22.18+ built-ins and the vendored YAML parser. Everything the browser loads is bundled: no CDNs, no frameworks.
 - Nothing outside `blocks/` may know a block type by name. If it needs to, add a member to the contract in `blocks/README.md`.
+- Node runs the `.ts` files by stripping the types, so there is nothing to build for the CLI, and no enums, namespaces or constructor parameter properties. Imports name the `.ts` file. `bin/qsheet.mjs` stays JavaScript to tell an old Node what is wrong.
+- No `any`, and no `!` outside tests. Cast with `as` only where data enters: parsed JSON, a request body, a DOM lookup. Describe a shape once, beside the code that owns it.
 - `core/` and `blocks/*/schema.ts` run in Node and the browser, so they use neither one's globals.
 - Never lose what the user typed: not on a new revision, a failed save, a reload, another tab or leaving the page. `web/src/saving.ts` explains how; `test/unsaved-answers.test.ts` covers each case.
 - Text shows first. Anything that needs a large library (diagrams, code, math) is drawn after the page is up, in `web/src/rich-content.ts`.

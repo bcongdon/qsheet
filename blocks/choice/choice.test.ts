@@ -1,6 +1,8 @@
 // A block's tests live beside it. Rules need no browser; the view gets one page, written here.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import type { ChoiceAnswer, ChoiceBlock } from './schema.ts';
+import { answerAs } from '../../test/answer-as.ts';
 import { parseDocument } from '../../cli/dsl-parser.ts';
 import { browserFixture } from '../../test/browser-helper.ts';
 
@@ -18,16 +20,19 @@ ${fields}\`\`\`
 
 test('a suggestion has to be one of the options', () => {
   assert.throws(() => parseDocument(page('default: pizza\n')), /Line 10: .*default/);
-  assert.equal(parseDocument(page('default: soup\n')).blocks[0].default, 'soup');
-  assert.equal(parseDocument(page('default: other\nallow_other: true\n')).blocks[0].default, 'other');
+  assert.equal((parseDocument(page('default: soup\n')).blocks[0] as ChoiceBlock).default, 'soup');
+  assert.equal(
+    (parseDocument(page('default: other\nallow_other: true\n')).blocks[0] as ChoiceBlock).default,
+    'other',
+  );
 });
 
 test('picking changes the answer, and picking it again clears it', { timeout: 60000 }, async (t) => {
   const { page: browser, store, c, errors } = await browserFixture(t, { source: page('default: soup\n') });
-  const option = (name) => browser.getByRole('radio', { name });
+  const option = (name: string) => browser.getByRole('radio', { name });
   const saved = async () => {
     await browser.getByText(/^Saved/).waitFor();
-    return store.get(c.meta.id).draft.blocks.lunch;
+    return answerAs<ChoiceAnswer>({ blocks: store.get(c.meta.id).draft!.blocks! }, 'lunch');
   };
   assert.equal(await option('Soup place').getAttribute('aria-checked'), 'true');
 

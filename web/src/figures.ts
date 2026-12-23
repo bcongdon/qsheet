@@ -1,8 +1,9 @@
+import type { Segment } from '../../core/types.ts';
 import { el } from './dom.ts';
 import { hasMath } from './math.ts';
 
 const DIAGRAM_KINDS = ['mermaid', 'dot', 'graphviz'];
-const MERMAID_NAMES = {
+const MERMAID_NAMES: Record<string, string> = {
   sequenceDiagram: 'Sequence',
   flowchart: 'Flowchart',
   graph: 'Flowchart',
@@ -20,8 +21,14 @@ const MERMAID_NAMES = {
  * Turns the page's `{ segment, node }` entries into the nodes to show. A diagram, and any diagrams or math right
  * after it, become captioned cards in one grid; everything else stays as it is.
  */
-export function groupFigures(entries) {
-  const nodes = [];
+/** A segment of the page and the node drawn for it. */
+interface FigureEntry {
+  segment: Segment;
+  node: Node;
+}
+
+export function groupFigures(entries: FigureEntry[]) {
+  const nodes: Node[] = [];
   let index = 0;
   while (index < entries.length) {
     if (figureKind(entries[index].segment) !== 'diagram') {
@@ -37,51 +44,53 @@ export function groupFigures(entries) {
 }
 
 /** A diagram too wide for its column takes the whole row instead of shrinking until its labels can't be read. */
-export function widenLargeFigures(sheet) {
+export function widenLargeFigures(sheet: Element) {
   for (const card of sheet.querySelectorAll('.ks-card')) {
-    const svg = card.querySelector('.diagram svg');
+    const svg = card.querySelector<SVGSVGElement>('.diagram svg');
     if (svg && svg.viewBox.baseVal.width > card.clientWidth * 1.25) card.classList.add('is-wide');
   }
 }
 
-function figureKind({ type, kind, markdown }) {
-  if (type !== 'prose') return null;
+function figureKind(segment: Segment) {
+  if (segment.type !== 'prose') return null;
+  const { kind, markdown } = segment;
   if (DIAGRAM_KINDS.includes(kind)) return 'diagram';
   if (kind !== 'heading' && hasMath(markdown)) return 'math';
   return null;
 }
 
-function figureGrid(entries) {
+function figureGrid(entries: FigureEntry[]) {
   const grid = el('div', 'ks-viz-grid');
-  let mathCard = null;
+  let mathBody: HTMLElement | null = null;
   for (const { segment, node } of entries) {
     const isMath = figureKind(segment) === 'math';
     // Consecutive formulas share a card.
-    if (isMath && mathCard) {
-      mathCard.lastChild.append(node);
+    if (isMath && mathBody) {
+      mathBody.append(node);
       continue;
     }
-    const card = figureCard(isMath ? 'Formula' : diagramName(segment), node);
-    mathCard = isMath ? card : null;
+    const { card, body } = figureCard(isMath ? 'Formula' : diagramName(segment), node);
+    mathBody = isMath ? body : null;
     grid.append(card);
   }
   return grid;
 }
 
-function figureCard(caption, node) {
+function figureCard(caption: string, node: Node) {
   const head = el('div', 'ks-card-head');
   head.append(el('span', '', caption));
   const body = el('div', 'ks-card-body');
   body.append(node);
   const card = el('section', 'ks-card');
   card.append(head, body);
-  return card;
+  return { card, body };
 }
 
 /** A figure's caption says what kind of diagram it is, read from the source. */
-function diagramName({ kind, markdown }) {
-  if (kind !== 'mermaid') return 'Graph';
-  const isCode = (line) => line.trim() && !/^\s*(%%|---)/.test(line);
+function diagramName(segment: Segment) {
+  if (segment.type !== 'prose' || segment.kind !== 'mermaid') return 'Graph';
+  const { markdown } = segment;
+  const isCode = (line: string) => line.trim() && !/^\s*(%%|---)/.test(line);
   const [, ...source] = markdown.split('\n');
   const type =
     source

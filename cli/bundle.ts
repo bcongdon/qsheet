@@ -1,8 +1,9 @@
 // The files in dist/: compressed once and kept in memory, and cached by browsers for as long as they don't change.
 import fs from 'node:fs';
+import type { IncomingMessage, OutgoingHttpHeaders, ServerResponse } from 'node:http';
 import path from 'node:path';
 import { httpError } from '../core/errors.ts';
-import { compress, encodingFor, isUnchanged, typeOf } from './http.ts';
+import { compress, encodingFor, type Encoding, isUnchanged, typeOf } from './http.ts';
 import { jailedPath } from './files.ts';
 import { PACKAGE_ROOT } from './package-info.ts';
 import { hash } from './signature.ts';
@@ -14,17 +15,26 @@ const NAMED_BY_CONTENT = /^vendor\/chunks\//;
 // What the page may ask for later. It needs their versions to build the URLs.
 const LOADED_LATER = /^(vendor\/[^/]+\.(js|css)|art\/)/;
 
-const files = new Map();
+interface BundledFile {
+  bytes: Buffer;
+  mtimeMs: number;
+  size: number;
+  version: string;
+  /** Compression is started on the first request that takes it. */
+  encoded: Partial<Record<Encoding, Promise<Buffer>>>;
+}
+
+const files = new Map<string, BundledFile>();
 
 /** The file as it is now. A rebuild or `git pull` can change it while the daemon runs. */
-function readBundled(name) {
+function readBundled(name: string): BundledFile {
   const file = jailedPath(DIST, name);
   const stat = fs.statSync(file);
   if (!stat.isFile()) throw httpError(404, 'Not found');
   const known = files.get(name);
   if (known?.mtimeMs === stat.mtimeMs && known.size === stat.size) return known;
   const bytes = fs.readFileSync(file);
-  const entry = {
+  const entry: BundledFile = {
     bytes,
     mtimeMs: stat.mtimeMs,
     size: stat.size,
@@ -36,22 +46,27 @@ function readBundled(name) {
 }
 
 /** A URL path that changes with the file, so that a browser never runs an old script on a new page. */
-export const versionedPath = (name) => `/assets/${name}?v=${readBundled(name).version}`;
+export const versionedPath = (name: string): string => `/assets/${name}?v=${readBundled(name).version}`;
 
 /** `{ [name]: version }` for everything the page loads only when it needs it. */
-export function assetVersions() {
+export function assetVersions(): Record<string, string> {
   const names = fs
-    .readdirSync(DIST, { recursive: true })
+    .readdirSync(DIST, { recursive: true, encoding: 'utf8' })
     .map((name) => name.split(path.sep).join('/'))
     .filter((name) => LOADED_LATER.test(name) && path.extname(name));
   return Object.fromEntries(names.map((name) => [name, readBundled(name).version]));
 }
 
-export async function sendBundled(req, res, name, version) {
+export async function sendBundled(
+  req: IncomingMessage,
+  res: ServerResponse,
+  name: string,
+  version: string | null,
+): Promise<void> {
   const file = readBundled(name);
   const type = typeOf(name);
   const isPermanent = version === file.version || NAMED_BY_CONTENT.test(name);
-  const headers = {
+  const headers: OutgoingHttpHeaders & { ETag: string } = {
     'Content-Type': type,
     'Cache-Control': isPermanent ? FOREVER : 'no-cache',
     ETag: `"${file.version}"`,
@@ -64,8 +79,9 @@ export async function sendBundled(req, res, name, version) {
   }
   const encoding = encodingFor(req, type);
   // The promise is what is kept, so that requests arriving together share one compression.
-  if (encoding) file.encoded[encoding] ||= compress(file.bytes, encoding, { best: true });
-  const body = encoding ? await file.encoded[encoding] : file.bytes;
+  const body = encoding
+    ? await (file.encoded[encoding] ||= compress(file.bytes, encoding, { best: true }))
+    : file.bytes;
   if (encoding) headers['Content-Encoding'] = encoding;
   res.writeHead(200, { ...headers, 'Content-Length': body.length });
   res.end(body);

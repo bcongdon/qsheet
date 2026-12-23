@@ -2,30 +2,60 @@
 import { schemas } from '../blocks/schemas.ts';
 import { badRequest, httpError } from '../core/errors.ts';
 import { buildResponse, initialBlocks } from '../core/form.ts';
+import type {
+  Annotation,
+  Answer,
+  Answers,
+  Canvas,
+  CanvasDocument,
+  CanvasResponse,
+  SubmissionStatus,
+} from '../core/types.ts';
 
-const STATUSES = ['submitted', 'cancelled', 'timeout'];
+/** What the browser posts. Nothing in it is trusted until `acceptSubmission` has checked it. */
+export interface SubmissionPayload {
+  revision?: unknown;
+  rev?: unknown;
+  blocks?: Record<string, Answer | null | undefined>;
+  annotations?: unknown;
+  general_note?: unknown;
+  status?: unknown;
+  duration_ms?: unknown;
+}
 
-function acceptBlocks(document, submitted) {
+const STATUSES: string[] = ['submitted', 'cancelled', 'timeout'];
+const isStatus = (value: unknown): value is SubmissionStatus => STATUSES.some((status) => status === value);
+
+function acceptBlocks(document: CanvasDocument, submitted: SubmissionPayload['blocks']): Answers {
   const blocks = { ...initialBlocks(document), ...submitted };
+  const accepted: Answers = {};
   for (const block of document.blocks) {
     const answer = blocks[block.id];
     if (!answer || answer.type !== block.type) throw badRequest(`Invalid response for ${block.id}`);
-    blocks[block.id] = schemas[block.type].acceptAnswer(block, answer);
+    accepted[block.id] = schemas[block.type].acceptAnswer(block, answer);
   }
   const ids = new Set(document.blocks.map((block) => block.id));
   const unknown = Object.keys(blocks).find((id) => !ids.has(id));
   if (unknown !== undefined) throw badRequest(`Unknown response block ${unknown}`);
-  return blocks;
+  return accepted;
 }
 
-const isAnnotation = (annotation) =>
-  !!annotation &&
-  typeof annotation.id === 'string' &&
-  typeof annotation.block_id === 'string' &&
-  typeof annotation.comment === 'string' &&
-  Array.isArray(annotation.heading_path);
+function isAnnotation(annotation: unknown): annotation is Annotation {
+  if (!annotation || typeof annotation !== 'object') return false;
+  const fields = annotation as Record<string, unknown>;
+  return (
+    typeof fields.id === 'string' &&
+    typeof fields.block_id === 'string' &&
+    typeof fields.comment === 'string' &&
+    Array.isArray(fields.heading_path)
+  );
+}
 
-export function acceptSubmission({ meta, document }, payload, submittedAt) {
+export function acceptSubmission(
+  { meta, document }: Pick<Canvas, 'meta' | 'document'>,
+  payload: SubmissionPayload,
+  submittedAt: string,
+): CanvasResponse {
   const revision = payload.revision ?? payload.rev ?? meta.currentRev;
   if (revision !== meta.currentRev) throw httpError(409, 'Cannot submit an outdated revision');
   const blocks = acceptBlocks(document, payload.blocks);
@@ -35,7 +65,7 @@ export function acceptSubmission({ meta, document }, payload, submittedAt) {
   if (payload.general_note !== undefined && typeof payload.general_note !== 'string')
     throw badRequest('Invalid general note');
   const status = payload.status || 'submitted';
-  if (!STATUSES.includes(status)) throw badRequest('Invalid response status');
+  if (!isStatus(status)) throw badRequest('Invalid response status');
   return buildResponse({
     meta,
     revision,

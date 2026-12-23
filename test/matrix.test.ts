@@ -2,7 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { browserFixture, screenshot, root } from './browser-helper.ts';
+import type { Locator } from 'playwright-core';
+import { browserFixture, screenshot, root, type BrowserFixture } from './browser-helper.ts';
+import { answerAs } from './answer-as.ts';
+import type { GalleryAnswer } from '../blocks/gallery/schema.ts';
 
 test(
   'real 4×8 matrix navigation, cell notes, lockstep comparison, transpose and blind response',
@@ -16,7 +19,7 @@ test(
     assert.equal(await cards.count(), 32);
     for (const img of await page.locator('.shot-frame img').all()) {
       await img.scrollIntoViewIfNeeded();
-      await img.evaluate((i) =>
+      await img.evaluate<unknown, HTMLImageElement>((i) =>
         i.complete && i.naturalWidth > 0
           ? Promise.resolve()
           : new Promise((resolve, reject) => {
@@ -28,24 +31,26 @@ test(
     assert.equal(
       await page
         .locator('.shot-frame img')
-        .evaluateAll((images) => images.filter((i) => i.complete && i.naturalWidth > 0).length),
+        .evaluateAll<number, HTMLImageElement>(
+          (images) => images.filter((i) => i.complete && i.naturalWidth > 0).length,
+        ),
       32,
     );
     const first = cards.first();
     await first.focus();
     await page.keyboard.press('ArrowRight');
     const across = await page.evaluate(() => ({
-      row: document.activeElement.dataset.cellRow,
-      col: document.activeElement.dataset.cellCol,
-      key: document.activeElement.dataset.cellKey,
+      row: (document.activeElement as HTMLElement).dataset.cellRow,
+      col: (document.activeElement as HTMLElement).dataset.cellCol,
+      key: (document.activeElement as HTMLElement).dataset.cellKey!,
     }));
     assert.equal(across.row, '0');
     assert.equal(across.col, '1');
     await page.keyboard.press('ArrowDown');
     const down = await page.evaluate(() => ({
-      row: document.activeElement.dataset.cellRow,
-      col: document.activeElement.dataset.cellCol,
-      key: document.activeElement.dataset.cellKey,
+      row: (document.activeElement as HTMLElement).dataset.cellRow,
+      col: (document.activeElement as HTMLElement).dataset.cellCol,
+      key: (document.activeElement as HTMLElement).dataset.cellKey!,
     }));
     assert.equal(down.row, '1');
     assert.equal(down.col, '1');
@@ -116,7 +121,9 @@ test(
     await page.keyboard.press('Escape');
     await page.locator('.shot-card').first().focus();
     await page.keyboard.press('t');
-    const order = await cards.evaluateAll((nodes) => nodes.slice(0, 4).map((n) => n.dataset.cellKey));
+    const order = await cards.evaluateAll<(string | undefined)[], HTMLElement>((nodes) =>
+      nodes.slice(0, 4).map((n) => n.dataset.cellKey),
+    );
     // Save then reload: blind identity/order remain stable and real names never leak.
     await page.waitForTimeout(250);
     await page.reload();
@@ -124,7 +131,9 @@ test(
     assert.deepEqual(
       await page
         .locator('.shot-card')
-        .evaluateAll((nodes) => nodes.slice(0, 4).map((n) => n.dataset.cellKey)),
+        .evaluateAll<(string | undefined)[], HTMLElement>((nodes) =>
+          nodes.slice(0, 4).map((n) => n.dataset.cellKey),
+        ),
       order,
     );
     assert.ok(!(await page.locator('.matrix-table').innerText()).includes('Crisp Neutral'));
@@ -133,10 +142,10 @@ test(
     await screenshot(page, 'matrix-light');
     await page.keyboard.press('Meta+Enter');
     await page.waitForFunction(() => document.body.innerText.includes('Submitted'));
-    const result = store.get(c.meta.id).submission.blocks.settings_redesign;
+    const result = answerAs<GalleryAnswer>(store.get(c.meta.id).submission!, 'settings_redesign');
     assert.equal(result.value, down.key.split(':')[0]);
-    assert.equal(result.cell_notes[down.key], 'The lightbox note stays synced.');
-    assert.equal(result.blind_order.length, 4);
+    assert.equal(result.cell_notes![down.key], 'The lightbox note stays synced.');
+    assert.equal(result.blind_order!.length, 4);
     assert.deepEqual(new Set(result.blind_order), new Set(['A', 'B', 'C', 'D']));
     assert.deepEqual(await legend.allTextContents(), ['←', '→', '↑', '↓', 'Space']);
     assert.deepEqual(errors, []);
@@ -167,23 +176,23 @@ test(
       dir = path.join(root, 'examples');
     const more =
       '\n```qsheet:choice\nid: next\nprompt: What next?\noptions:\n  - { value: build, label: Build it }\n  - { value: wait, label: Wait }\n```\n';
-    const make = async (text) => {
+    const make = async (text: string) => {
       const c = store.create(text, { assetRoot: dir });
       await page.goto(`${base}/c/${c.meta.id}`);
       await page.waitForFunction(() => window.__QSHEET_READY__ === true);
     };
     const measure = () =>
       page.evaluate(() => {
-        const box = (n) => {
+        const box = (n: Element) => {
           const r = n.getBoundingClientRect();
           return { top: r.top, bottom: r.bottom, height: r.height };
         };
-        const scroller = document.querySelector('.workspace-scroll');
+        const scroller = document.querySelector('.workspace-scroll')!;
         return {
-          grid: box(document.querySelector('.matrix-viewport')),
+          grid: box(document.querySelector('.matrix-viewport')!),
           blocks: [...document.querySelectorAll('.sheet>*')].map(box),
           pageScrolls: scroller.scrollHeight > scroller.clientHeight,
-          fills: document.querySelector('.sheet').classList.contains('matrix-sheet'),
+          fills: document.querySelector('.sheet')!.classList.contains('matrix-sheet'),
         };
       });
     for (const size of [
@@ -227,13 +236,17 @@ test(
 );
 
 /** Opens a page with one card gallery per ID, each of three variants called A, B and C. */
-async function openGalleries({ page, store, base }, ids, extra = '') {
-  const image = (color) =>
+async function openGalleries(
+  { page, store, base }: Pick<BrowserFixture, 'page' | 'store' | 'base'>,
+  ids: string[],
+  extra = '',
+) {
+  const image = (color: string) =>
     `data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='300' height='500'><rect width='300' height='500' fill='${color}'/></svg>`;
   const variants = ['tan', 'pink', 'gold'].map(
     (color, index) => `  - { id: ${'ABC'[index]}, label: ${color}, src: "${image(color)}" }`,
   );
-  const gallery = (id) =>
+  const gallery = (id: string) =>
     `\`\`\`qsheet:gallery\nid: ${id}\nallow_unblind: true\nallow_cell_notes: true\n${extra}variants:\n${variants.join('\n')}\n\`\`\`\n`;
   const { meta } = store.create(`# Galleries\n\n${ids.map(gallery).join('\n')}`);
   await page.goto(`${base}/c/${meta.id}`);
@@ -244,16 +257,16 @@ test('with nothing focused, a shortcut reaches one gallery only', { timeout: 600
   const fixture = await browserFixture(t, { example: 'matrix-32.md', all: false });
   const { page } = fixture;
   await openGalleries(fixture, ['one', 'two', 'three']);
-  const gallery = (id) => page.locator(`[data-block-id="${id}"]`);
+  const gallery = (id: string) => page.locator(`[data-block-id="${id}"]`);
   const pressB = async () => {
-    await page.evaluate(() => document.activeElement.blur());
+    await page.evaluate(() => (document.activeElement as HTMLElement).blur());
     await page.keyboard.press('b');
     return page
       .locator('.gallery-block')
-      .evaluateAll((all) =>
+      .evaluateAll<(string | undefined)[], HTMLElement>((all) =>
         all
           .filter(
-            (node) => node.querySelector('[data-focus-key="blind"]').getAttribute('aria-pressed') === 'true',
+            (node) => node.querySelector('[data-focus-key="blind"]')!.getAttribute('aria-pressed') === 'true',
           )
           .map((node) => node.dataset.blockId),
       );
@@ -271,7 +284,7 @@ test('with nothing focused, a shortcut reaches one gallery only', { timeout: 600
   assert.deepEqual(await pressB(), []);
   // An open lightbox has them until it closes.
   await gallery('three').locator('.shot-card').first().click();
-  await page.evaluate(() => document.activeElement.blur());
+  await page.evaluate(() => (document.activeElement as HTMLElement).blur());
   await page.keyboard.press('c');
   assert.equal(await page.locator('.lightbox-backdrop').count(), 1);
   assert.equal(await page.locator('.lb-pane').count(), 2);
@@ -282,7 +295,11 @@ test('the pinned variant stays pinned when blind labels are switched', { timeout
   const { page } = fixture;
   await openGalleries(fixture, ['one']);
   const shown = () =>
-    page.locator('.lb-pane img').evaluateAll((images) => images.map((image) => image.dataset.variantId));
+    page
+      .locator('.lb-pane img')
+      .evaluateAll<(string | undefined)[], HTMLImageElement>((images) =>
+        images.map((image) => image.dataset.variantId),
+      );
   // The shuffle depends on the canvas ID, so try every pin: at least one moves unless the order is unchanged.
   for (const index of [0, 1, 2]) {
     await page.locator('.shot-card').nth(index).focus();
@@ -302,8 +319,8 @@ test('Save on a screenshot note returns focus to the screenshot', { timeout: 600
   await openGalleries(fixture, ['one']);
   const card = page.locator('.shot-card').nth(1);
   const save = page.getByRole('button', { name: 'Save', exact: true });
-  const isFocused = (locator) => locator.evaluate((node) => node === document.activeElement);
-  const write = async (text) => {
+  const isFocused = (locator: Locator) => locator.evaluate((node) => node === document.activeElement);
+  const write = async (text: string) => {
     await card.focus();
     await page.keyboard.press('n');
     await page.keyboard.type(text);
@@ -331,7 +348,9 @@ test('gallery cards go to one column on a phone', { timeout: 60000 }, async (t) 
   const columns = () =>
     page
       .locator('.gallery-1d-card')
-      .evaluateAll((cards) => new Set(cards.map((card) => card.getBoundingClientRect().left)).size);
+      .evaluateAll<number, HTMLElement>(
+        (cards) => new Set(cards.map((card) => card.getBoundingClientRect().left)).size,
+      );
   assert.equal(await columns(), 2);
   await page.setViewportSize({ width: 480, height: 800 });
   assert.equal(await columns(), 1);

@@ -1,13 +1,14 @@
+import type { Boot } from '../core/types.ts';
 import { versionedPath } from './bundle.ts';
 
 /** JSON that is safe inside a script element: it can't close the element or break a line of code. */
-const scriptJSON = (value) =>
+const scriptJSON = (value: unknown): string =>
   JSON.stringify(value)
     .replace(/</g, '\\u003c')
     .replace(/\u2028/g, '\\u2028')
     .replace(/\u2029/g, '\\u2029');
 
-const escapeText = (text) => String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+const escapeText = (text: string): string => String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;');
 
 // Runs before anything is painted, so a dark page doesn't start with a white flash. theme.ts keeps it up to date.
 const SET_THEME = `(() => {
@@ -18,8 +19,8 @@ const SET_THEME = `(() => {
 })()`;
 
 /** The one HTML page. Everything on it is drawn by dist/core.js from `boot`. */
-export function renderPage(boot, nonce, basePath) {
-  const asset = (name) => basePath + versionedPath(name);
+export function renderPage(boot: Boot, nonce: string | undefined, basePath: string): string {
+  const asset = (name: string) => basePath + versionedPath(name);
   return [
     '<!doctype html><html lang="en"><head><meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width,initial-scale=1">',
