@@ -1,4 +1,4 @@
-/* A custom widget's frame. The widget's own styles live inside it, in view.js. */
+/* A custom widget's frame. The widget's own styles live inside it, in view.ts. */
 .html-widget-frame {
   width: 100%;
   border: 1px solid var(--border);

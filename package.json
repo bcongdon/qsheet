@@ -7,7 +7,7 @@
     "qsheet": "./bin/qsheet.mjs"
   },
   "engines": {
-    "node": ">=22.0.0"
+    "node": ">=22.18.0"
   },
   "license": "MIT",
   "files": [
@@ -25,9 +25,10 @@
   "scripts": {
     "build": "pnpm --dir web build",
     "format": "web/node_modules/.bin/prettier --write .",
+    "typecheck": "web/node_modules/.bin/tsc -p web/tsconfig.json",
     "lint": "web/node_modules/.bin/prettier --check . && web/node_modules/.bin/eslint -c web/eslint.config.mjs .",
-    "test": "node --test 'test/*.test.mjs' 'blocks/*/*.test.mjs'",
-    "check": "npm run lint && npm run build && npm test",
+    "test": "node --test 'test/*.test.ts' 'blocks/*/*.test.ts'",
+    "check": "npm run lint && npm run typecheck && npm run build && npm test",
     "prepack": "pnpm --dir web build"
   },
   "repository": {

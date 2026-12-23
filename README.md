@@ -31,7 +31,7 @@ Read https://raw.githubusercontent.com/bcongdon/qsheet/main/skills/qsheet/SKILL.
 
 ## Quickstart
 
-You need Node 22+ and git.
+You need Node 22.18+ and git.
 
 ```sh
 git clone https://github.com/bcongdon/qsheet && cd qsheet

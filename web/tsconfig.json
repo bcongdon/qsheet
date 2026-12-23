@@ -1,0 +1,24 @@
+{
+  // Only checks types. Node runs the files as they are and esbuild bundles the browser's.
+  "compilerOptions": {
+    "noEmit": true,
+    "strict": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    // Node strips types without compiling, so syntax that needs a compiler (enums, namespaces) can't be used.
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
+    "allowImportingTsExtensions": true,
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "target": "es2024",
+    "lib": ["es2024", "esnext.iterator", "dom", "dom.iterable"],
+    "types": ["node"],
+    "typeRoots": ["./node_modules/@types"],
+    "skipLibCheck": true,
+    // The packages are in web/node_modules, which files outside web/ don't see.
+    "paths": { "*": ["./node_modules/*", "./node_modules/@types/*"] }
+  },
+  "include": ["../cli", "../core", "../blocks", "../test", "../scripts", "./src", "./build.ts", "./types.d.ts"],
+  "exclude": ["../cli/vendor"]
+}

@@ -1,7 +1,7 @@
 /*
  * Every custom property the page uses: colors for both themes, fonts and shared sizes.
- * accent.js overrides the accent group at runtime when the user picks another color, so keep those names.
- * mermaid.js reads the plain colors for Mermaid, which only understands literal values.
+ * accent.ts overrides the accent group at runtime when the user picks another color, so keep those names.
+ * mermaid.ts reads the plain colors for Mermaid, which only understands literal values.
  */
 :root {
   /* Surfaces: chrome is the frame around the page, sheet is the page. */

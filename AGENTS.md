@@ -8,14 +8,14 @@ A decision canvas for agents: an agent writes Markdown with question blocks, a p
 |---|---|---|
 | `blocks/<type>/` | One folder per question type: rules, view and styles. **Start with [blocks/README.md](blocks/README.md) to add or change one.** | both |
 | `core/` | Answers and who chose them, the response JSON, validation helpers | both |
-| `cli/` | Commands, the local server, the store on disk. `routes.mjs` lists the endpoints, `store.mjs` is the entry to storage | Node |
-| `web/src/` | The page around the blocks. `app.js` wires the parts together and reads as a table of contents | browser |
+| `cli/` | Commands, the local server, the store on disk. `routes.ts` lists the endpoints, `store.ts` is the entry to storage | Node |
+| `web/src/` | The page around the blocks. `app.ts` wires the parts together and reads as a table of contents | browser |
 | `web/src/styles/` | One file per area. All colors are in `tokens.css` | browser |
 | `skills/qsheet/SKILL.md` | What users' agents read, straight from the main branch | |
 | `docs/` | [pages.md](docs/pages.md): page format and responses. [reference.md](docs/reference.md): commands, settings, storage, HTTP, security | |
 | `dist/` | Built files. Never edit them | browser |
 
-A page's life: `cli/dsl-parser.mjs` parses it with the block schemas, `cli/store.mjs` saves a revision, `cli/page.mjs` sends it to the browser as JSON, `web/src/canvas-page.js` draws it with the block views, `web/src/saving.js` saves drafts, and `cli/submission.mjs` checks what comes back.
+A page's life: `cli/dsl-parser.ts` parses it with the block schemas, `cli/store.ts` saves a revision, `cli/page.ts` sends it to the browser as JSON, `web/src/canvas-page.ts` draws it with the block views, `web/src/saving.ts` saves drafts, and `cli/submission.ts` checks what comes back.
 
 ## Working on it
 
@@ -26,21 +26,21 @@ npm run check         # lint, build and every test. Run it before you say someth
 ```
 
 - Browser tests use local Chrome on macOS; set `CHROME_PATH` elsewhere. They need loopback and file watching, so a sandbox may have to allow those. Don't skip tests to hide sandbox errors.
-- `test/state-space.test.mjs` runs generated sequences of actions and checks rules that must always hold. It prints a `PBT_REPLAY=…` command when it fails. Add to its invariants when you add a rule like "nothing moves".
-- Changing structure but not looks? `node scripts/ui-snapshot.mjs capture before.json`, make the change, build, capture again, and `compare`. It checks every element in about 390 page states and takes around four minutes.
+- `test/state-space.test.ts` runs generated sequences of actions and checks rules that must always hold. It prints a `PBT_REPLAY=…` command when it fails. Add to its invariants when you add a rule like "nothing moves".
+- Changing structure but not looks? `node scripts/ui-snapshot.ts capture before.json`, make the change, build, capture again, and `compare`. It checks every element in about 390 page states and takes around four minutes.
 - Commit `dist/` and `THIRD_PARTY_LICENSES.txt` with any change to browser code, because a fresh clone runs without building.
-- When looks change, retake the README's pictures with `node scripts/screenshots.mjs`.
+- When looks change, retake the README's pictures with `node scripts/screenshots.ts`.
 - When behavior changes, update `docs/`, and `SKILL.md` if agents need to know. Tests parse every example page in them.
 
 ## Rules
 
-- No runtime dependencies. The CLI uses Node 22+ built-ins and the vendored YAML parser. Everything the browser loads is bundled: no CDNs, no frameworks.
+- No runtime dependencies. The CLI uses Node 22.18+ built-ins and the vendored YAML parser. Everything the browser loads is bundled: no CDNs, no frameworks.
 - Nothing outside `blocks/` may know a block type by name. If it needs to, add a member to the contract in `blocks/README.md`.
-- `core/` and `blocks/*/schema.mjs` run in Node and the browser, so they use neither one's globals.
-- Never lose what the user typed: not on a new revision, a failed save, a reload, another tab or leaving the page. `web/src/saving.js` explains how; `test/unsaved-answers.test.mjs` covers each case.
-- Text shows first. Anything that needs a large library (diagrams, code, math) is drawn after the page is up, in `web/src/rich-content.js`.
+- `core/` and `blocks/*/schema.ts` run in Node and the browser, so they use neither one's globals.
+- Never lose what the user typed: not on a new revision, a failed save, a reload, another tab or leaving the page. `web/src/saving.ts` explains how; `test/unsaved-answers.test.ts` covers each case.
+- Text shows first. Anything that needs a large library (diagrams, code, math) is drawn after the page is up, in `web/src/rich-content.ts`.
 - Refer to a file in `dist/` through `assetURL` (browser) or `versionedPath` (server). Files are cached for good under those URLs.
-- Write files with `atomicWrite` (`cli/files.mjs`). Stored pages and the response JSON are read by other people's agents: add fields, but don't rename or remove any.
+- Write files with `atomicWrite` (`cli/files.ts`). Stored pages and the response JSON are read by other people's agents: add fields, but don't rename or remove any.
 - Never trust the browser about who chose what. The server works out attribution again.
 - Small files that do one thing, named for it. Comments say why, not what.
 - Examples and tests use invented data only.

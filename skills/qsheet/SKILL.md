@@ -9,7 +9,7 @@ qsheet is a decision canvas for agents. You write a Markdown file with typed blo
 
 ## Setup
 
-Needs git and Node 22+. There is nothing to build or install.
+Needs git and Node 22.18+. There is nothing to build or install.
 
 ```sh
 command -v qsheet || git clone --depth 1 https://github.com/bcongdon/qsheet ~/.local/share/qsheet

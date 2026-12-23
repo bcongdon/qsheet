@@ -282,7 +282,7 @@
   font-size: 11.5px;
 }
 
-/* Cards. grid.js sets --columns. */
+/* Cards. grid.ts sets --columns. */
 .gallery-1d-grid {
   display: grid;
   grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
