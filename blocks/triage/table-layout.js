@@ -47,6 +47,8 @@ export function drawRow(view, parts) {
   const main = el('tr', 'triage-main');
   for (const column of view.columns) {
     const cell = el('td', columnClass(column));
+    // Stacked rows on a phone have no header row, so each cell carries its column's name.
+    cell.dataset.label = column.label;
     cell.append(renderCell(column, row.cells[column.key], view.ctx));
     main.append(cell);
   }
@@ -82,6 +84,7 @@ function drawMatrixOption(view, { row, optionButton }, action) {
   const text = row.options?.[action.value];
   option.setAttribute('aria-label', text ? `${action.label}: ${withoutMarkdown(text)}` : action.label);
   option.append(el('span', view.multi ? 'check-box' : 'radio-dot'));
+  option.append(el('span', 'matrix-opt-label', action.label));
   if (text) option.append(inlineMarkdown(text, view.ctx, 'matrix-opt-text'));
   cell.append(option);
   return cell;

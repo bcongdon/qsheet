@@ -3,5 +3,6 @@
   width: 100%;
   border: 1px solid var(--border);
   border-radius: 6px;
-  background: var(--sheet);
+  /* White in the dark theme too: widgets are written with dark text for a white page, and can't see the theme. */
+  background: #fff;
 }

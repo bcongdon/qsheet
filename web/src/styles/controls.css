@@ -77,6 +77,10 @@
   background: var(--chrome-hover);
   color: var(--ink);
 }
+/* A submitted answer is there to be read, so it isn't dimmed for being locked. */
+.sheet.is-readonly :is([role='radio'], [role='checkbox'], .pick-btn):disabled {
+  opacity: 1;
+}
 /* Hover means "you can use this", so controls that are off don't react. Links inside them still work. */
 .sheet button:disabled {
   pointer-events: none;
@@ -165,7 +169,7 @@ kbd + kbd {
   flex-shrink: 0;
   width: 14px;
   height: 14px;
-  border: 1.5px solid var(--border-strong);
+  border: 1.5px solid var(--mark-border);
 }
 .radio-dot {
   border-radius: 50%;

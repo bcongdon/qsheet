@@ -53,6 +53,8 @@ npm run check         # lint, build and every test. Run it before you say someth
 - Status goes in the gutter: a dot when the user changed something, an amber `~` when the agent did.
 - Nothing moves when you pick, open or type. New controls take space that was already there.
 - On a read-only page, nothing reacts to hover unless it still works.
+- Submitted answers stay at full strength: they are there to be read. The banner says the page is locked.
+- Below 650px a triage table stacks its rows, so actions are never off the edge of the screen.
 
 ## Decisions already made
 

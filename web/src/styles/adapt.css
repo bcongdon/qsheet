@@ -1,6 +1,26 @@
 /*
- * The page on paper, with the system's high-contrast colors, and for people who asked for less motion.
+ * The page on touch screens, on paper, with the system's high-contrast colors, and for people who asked for less motion.
  */
+@media (pointer: coarse) {
+  /* iOS zooms the page into any field with smaller text than this, and doesn't zoom back out. */
+  input,
+  textarea {
+    font-size: 16px !important;
+  }
+}
+/* Nothing hovers, so what appears on hover is always there. */
+@media (hover: none) {
+  .annot-margin-btn {
+    opacity: 1;
+  }
+  /* A finger needs more than the 22px that shows. */
+  .annot-margin-btn::before {
+    content: '';
+    position: absolute;
+    inset: -9px;
+  }
+}
+
 @media print {
   /* The screen layout scrolls inside a fixed frame; paper needs one long page. */
   html,

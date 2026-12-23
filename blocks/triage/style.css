@@ -279,6 +279,11 @@
   margin: -3px 0 -3px calc(-1 * var(--pill-pad));
 }
 
+/* The action's name inside its option, for stacked rows. The header row says it otherwise. */
+.matrix-opt-label {
+  display: none;
+}
+
 /* Under a table row: detail, review hint, rationale and note */
 .triage-sub {
   display: flex;
@@ -437,9 +442,6 @@
   line-height: 22px;
   text-align: left;
 }
-.matrix-opt:disabled {
-  opacity: 0.6;
-}
 .matrix-opt > :is(.radio-dot, .check-box) {
   margin-top: 4px;
 }
@@ -557,4 +559,103 @@
 .note-add:is(:hover, :focus-visible) {
   text-decoration: underline;
   text-underline-offset: 2px;
+}
+
+/*
+ * On a phone a table is wider than the screen and its actions, in the last columns, are the part that gets cut off. So
+ * each row stacks instead, in the order a list row has: title, other cells with their column names, details, actions.
+ */
+@media (max-width: 650px) {
+  .block-head .section-title {
+    flex-basis: 100%;
+  }
+  .triage-table,
+  .triage-table > tbody,
+  .triage-table :is(th, td) {
+    display: block;
+  }
+  .triage-table > thead {
+    display: none;
+  }
+  .triage-table > tbody[hidden] {
+    display: none !important;
+  }
+  .triage-group th {
+    top: calc(-1 * var(--scroll-pad-top));
+  }
+  .triage-table > .triage-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: stretch;
+    gap: 2px 16px;
+    padding: 9px var(--bleed);
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  .triage-table > .triage-row:last-child {
+    border-bottom: 0;
+  }
+  /* The cells lay out as one row across both table lines, and the row paints the fills its cells otherwise would. */
+  .triage-row > tr {
+    display: contents;
+  }
+  .triage-table .triage-row > tr > td:is(:first-child, :last-child, td) {
+    width: auto;
+    padding: 0;
+    border: 0;
+    background: none !important;
+  }
+  .triage-table > .triage-row.needs-review {
+    background: color-mix(in srgb, var(--warn-bg) 45%, transparent);
+  }
+  .triage-table > .triage-row:focus-visible {
+    background: var(--accent-soft);
+  }
+  .triage-main > td[data-label]:not(.col-number) {
+    font-weight: 600;
+  }
+  .triage-main > td[data-label]:not(.col-number) ~ td[data-label] {
+    display: flex;
+    gap: 6px;
+    font-size: 13.5px;
+    font-weight: 400;
+  }
+  .triage-main > td[data-label]:not(.col-number) ~ td[data-label]::before {
+    content: attr(data-label);
+    flex-shrink: 0;
+    color: var(--ink-secondary);
+  }
+  .triage-sub-row > td {
+    order: 1;
+    flex-basis: 100%;
+  }
+  .triage-sub-row > .col-number {
+    display: none;
+  }
+  .triage-main > :is(.col-action, .col-option) {
+    order: 2;
+    flex-basis: 100%;
+  }
+  .triage-main > .col-action {
+    margin-top: 8px;
+  }
+  .triage-table .col-action .seg-group {
+    flex-wrap: wrap;
+  }
+  .triage-main :is(.row-note, .row-note.open) {
+    width: 100%;
+    font-weight: 400;
+  }
+  .matrix-opt {
+    width: 100%;
+    max-width: none;
+    margin: 0;
+  }
+  .matrix-opt-label {
+    display: inline;
+    flex-shrink: 0;
+    font-weight: 500;
+  }
+  .matrix-opt-text {
+    color: var(--ink-secondary);
+  }
 }

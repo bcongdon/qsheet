@@ -17,6 +17,8 @@
   --border: #e0ddd4;
   --border-subtle: #ebe9e2;
   --border-strong: #c9c5b9;
+  /* The outline of an empty radio or checkbox: the only thing that shows it is there, so at least 3:1 on the sheet. */
+  --mark-border: #918d80;
 
   /* Accent: the reviewer's own picks, links and the primary button. */
   --accent: #37706a;
@@ -87,6 +89,7 @@
   --border: #2d323d;
   --border-subtle: #242933;
   --border-strong: #434a58;
+  --mark-border: #6f7687;
 
   --accent: #79b5aa;
   --accent-hover: #93c7bd;
