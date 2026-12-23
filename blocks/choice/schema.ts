@@ -1,19 +1,42 @@
 // Pick one option, or several. `value` is the option's value, or a list of them when `mode: multi`.
-import { answerField } from '../../core/answers.ts';
-import { carryValue, defineBlock, isPick } from '../../core/block.ts';
+import { answerField, type Picked } from '../../core/answers.ts';
+import { carryValue, defineBlock, isPick, type ValueAnswer } from '../../core/block.ts';
+import type { Block } from '../../core/types.ts';
+
+export interface ChoiceOption {
+  value: string;
+  label: string;
+  description?: string;
+}
+
+export interface ChoiceBlock extends Block {
+  prompt: string;
+  options: ChoiceOption[];
+  mode?: 'single' | 'multi';
+  layout?: 'list' | 'chips';
+  default?: Picked;
+  /** Adds an "Other" option with a text field. */
+  allow_other?: boolean;
+}
+
+export interface ChoiceAnswer extends ValueAnswer<Picked> {
+  /** What the user typed beside "Other". */
+  other_text?: string;
+}
 
 const OTHER = 'other';
 
-const isMulti = (block) => block.mode === 'multi';
+const isMulti = (block: ChoiceBlock) => block.mode === 'multi';
 
-function allowedValues(block) {
+function allowedValues(block: ChoiceBlock) {
   const values = block.options.map((option) => option.value);
   return block.allow_other ? [...values, OTHER] : values;
 }
 
-const isValidValue = (block, value) => isPick(value, allowedValues(block), isMulti(block));
+const isValidValue = (block: ChoiceBlock, value: unknown) =>
+  isPick(value, allowedValues(block), isMulti(block));
 
-export default defineBlock({
+export default defineBlock<ChoiceBlock, ChoiceAnswer>({
   type: 'choice',
 
   example: `id: rollout

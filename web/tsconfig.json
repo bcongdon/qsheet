@@ -19,6 +19,15 @@
     // The packages are in web/node_modules, which files outside web/ don't see.
     "paths": { "*": ["./node_modules/*", "./node_modules/@types/*"] }
   },
-  "include": ["../cli", "../core", "../blocks", "../test", "../scripts", "./src", "./build.ts", "./types.d.ts"],
+  "include": [
+    "../cli",
+    "../core",
+    "../blocks",
+    "../test",
+    "../scripts",
+    "./src",
+    "./build.ts",
+    "./types.d.ts"
+  ],
   "exclude": ["../cli/vendor"]
 }

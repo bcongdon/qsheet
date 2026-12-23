@@ -1,5 +1,5 @@
 /** Accent colours are stored as six-digit hex. Anything else (including a hand-edited config) reads as unset. */
-export function normalizeAccent(value) {
+export function normalizeAccent(value: unknown): string | null {
   const hex = String(value ?? '')
     .trim()
     .toLowerCase();
