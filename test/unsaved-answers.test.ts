@@ -42,6 +42,18 @@ async function openTab(context: BrowserContext, page: Page) {
   return other;
 }
 
+test('merging a list keeps the order of whoever moved things, whatever the IDs look like', () => {
+  const list = (...items: [id: string, text: string][]) => items.map(([id, text]) => ({ id, text }));
+  const base = list(['1', 'a'], ['2', 'b'], ['3', 'c']);
+  const moved = list(['3', 'c'], ['1', 'a'], ['2', 'b']);
+  const edited = list(['1', 'a'], ['2', 'B'], ['new', 'd']);
+  const swapped = list(['2', 'b'], ['1', 'a'], ['3', 'c']);
+  // `edited` also removed 3, which the others left as it was.
+  assert.deepEqual(mergeChanges(base, moved, edited), list(['1', 'a'], ['2', 'B'], ['new', 'd']));
+  assert.deepEqual(mergeChanges(base, swapped, edited), list(['2', 'B'], ['1', 'a'], ['new', 'd']));
+  assert.deepEqual(mergeChanges(base, edited, swapped), list(['2', 'B'], ['1', 'a'], ['new', 'd']));
+});
+
 test('mergeChanges keeps both sides, and mine where they clash', () => {
   const base = { a: 1, b: { x: 1, y: 1 }, notes: [{ id: 'n1', text: 'old' }], gone: 1 };
   const mine = {

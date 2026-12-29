@@ -68,18 +68,15 @@ export function createGrid(gallery: Gallery): Grid {
 export const findByFocusKey = (root: ParentNode, key: string) =>
   root.querySelector<HTMLElement>(`[data-focus-key="${CSS.escape(key)}"]`);
 
-/** One variant of a plain gallery: image, heading, then the author's caption and details. */
+/** One variant of a plain gallery: the image, then its heading with the author's caption and details. */
 function drawVariantCard(gallery: Gallery, variantIndex: number, drawCell: DrawCell) {
-  const { state } = gallery;
+  const { caption, meta = {} } = variantAt(gallery.state, variantIndex);
+  const details = Object.entries(meta).map(([key, value]) => `${key}: ${value}`);
   const card = el('div', 'gallery-1d-card');
-  card.append(drawCell(variantIndex, 0), drawVariantHead(gallery, variantIndex, 'div', 'variant-col-head'));
-  if (state.blind) return card; // captions and details could give the variant away
-  const { caption, meta } = variantAt(state, variantIndex);
-  if (caption) card.append(el('p', 'variant-spec', caption));
-  if (meta) {
-    const details = Object.entries(meta).map(([key, value]) => `${key}: ${value}`);
-    card.append(el('div', 'variant-spec', details.join(' · ')));
-  }
+  card.append(
+    drawCell(variantIndex, 0),
+    drawVariantHead(gallery, variantIndex, 'div', 'variant-col-head', [caption, details.join(' · ')]),
+  );
   return card;
 }
 
@@ -133,8 +130,14 @@ function drawScreenHead(screen: Screen, screenIndex: number) {
   return head;
 }
 
-/** A variant's name, its Select button and the note on it as a whole. */
-function drawVariantHead(gallery: Gallery, variantIndex: number, tag: 'div' | 'th', className: string) {
+/** A variant's name, its Select button, what the author says about it and the note on it as a whole. */
+function drawVariantHead(
+  gallery: Gallery,
+  variantIndex: number,
+  tag: 'div' | 'th',
+  className: string,
+  description: (string | undefined)[] = [],
+) {
   const { block, answer, ctx, state } = gallery;
   const variant = variantAt(state, variantIndex);
   const label = variantLabel(state, variantIndex);
@@ -142,7 +145,9 @@ function drawVariantHead(gallery: Gallery, variantIndex: number, tag: 'div' | 't
   top.append(el('span', 'variant-name', label), drawPickButton(gallery, variantIndex));
   const head = el(tag, className);
   head.append(top);
-  if (!state.blind && variant.subtitle) head.append(el('div', 'variant-spec', variant.subtitle));
+  // What the author says could give a blind variant away.
+  const lines = state.blind ? [] : [variant.subtitle, ...description];
+  for (const line of lines) if (line) head.append(el('div', 'variant-spec', line));
   if (block.allow_variant_notes === false) return head;
 
   const note = textField('variant-note-input', {

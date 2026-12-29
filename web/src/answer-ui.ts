@@ -1,7 +1,8 @@
 // What block views share, so every kind of question looks and behaves alike.
-import { el, inputFocus } from './dom.ts';
+import { button, el, inputFocus } from './dom.ts';
 import { confirmedValues, setAnswer, toggleMulti, type Picked } from '../../core/answers.ts';
 import type { AnswerField } from '../../core/types.ts';
+import type { ViewContext } from './types.ts';
 
 /**
  * The outer element every block starts with. The page finds a block by its `data-block-id`.
@@ -84,6 +85,69 @@ export function textField(
   input.disabled = disabled;
   if (onInput) input.addEventListener('input', () => onInput(input.value));
   return input;
+}
+
+interface GrowingFieldOptions extends TextFieldOptions {
+  /** Runs on Enter, which would otherwise start a new line. Without it, Enter does. */
+  onEnter?: () => void;
+}
+
+/** A text field as tall as its text, which wraps. Returns the element to place and the field inside it. */
+export function growingField(
+  className: string,
+  { label, placeholder, value = '', disabled = false, onInput, onEnter }: GrowingFieldOptions,
+) {
+  const input = el('textarea');
+  input.rows = 1;
+  input.placeholder = placeholder;
+  input.setAttribute('aria-label', label);
+  input.disabled = disabled;
+  const node = el('div', `growing-field ${className}`);
+  node.append(input);
+  input.addEventListener('input', () => {
+    // Pasted text can bring its own line breaks.
+    if (onEnter && input.value.includes('\n')) input.value = input.value.replace(/\s*\n\s*/g, ' ');
+    fit();
+    onInput?.(input.value);
+  });
+  input.addEventListener('keydown', (event) => {
+    if (!onEnter || event.key !== 'Enter' || event.isComposing || event.metaKey || event.ctrlKey) return;
+    event.preventDefault();
+    onEnter();
+  });
+  setText(value);
+  return { node, input, setText };
+
+  // An unseen copy of the text sets the height; see .growing-field.
+  function fit() {
+    node.dataset.text = input.value || placeholder;
+  }
+  function setText(text: string) {
+    input.value = text;
+    fit();
+  }
+}
+
+/**
+ * The line under a question that is answered in place: `keep` makes the suggestion the user's answer as it stands, and
+ * `reset` goes back to how the question arrived. Returns null on a read-only page.
+ */
+export function answerFoot(
+  ctx: ViewContext,
+  { keepLabel, keep, reset }: { keepLabel: string | null; keep(): void; reset(): void },
+): HTMLElement | null {
+  if (ctx.readonly) return null;
+  const foot = el('div', 'answer-foot');
+  if (keepLabel) foot.append(button(keepLabel, keep, 'btn-text'));
+  foot.append(button('Reset', reset, 'btn-text'));
+  return foot;
+}
+
+/** Puts an answer back to how it arrived: `fresh`, and still flagged if this revision changed the question. */
+export function resetAnswer(answer: AnswerField, fresh: AnswerField, isFlagged: boolean) {
+  delete answer.carried_from_revision;
+  delete answer.confirmed;
+  Object.assign(answer, fresh, { needs_review: isFlagged });
 }
 
 /** True when a key press isn't a block shortcut: the user is typing in a field, or holding ⌘, Ctrl or Alt. */

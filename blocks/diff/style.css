@@ -1,0 +1,102 @@
+/* Edits to accept or reject: a line that says where, then the lines that change. */
+.diff-list {
+  display: grid;
+  gap: 14px;
+}
+.diff-edit {
+  min-width: 0;
+  border-radius: 6px;
+}
+.diff-box {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.diff-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px 12px;
+  padding: 4px 5px 4px 14px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--sheet-subtle);
+}
+.diff-place {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  align-items: baseline;
+  min-width: 0;
+}
+.diff-place > .diff-file {
+  background: none;
+  font: 500 13px/20px var(--font-mono);
+  overflow-wrap: anywhere;
+}
+.diff-line-number {
+  color: var(--ink-secondary);
+  font-size: 13px;
+}
+.diff-rationale {
+  max-width: var(--measure);
+  padding: 7px 14px;
+  color: var(--ink-secondary);
+  font-size: 14px;
+  line-height: 20px;
+}
+.diff-lines {
+  padding: 6px 0;
+  font: 12.5px/20px var(--font-mono);
+}
+/* The mark is its own column, so a long line wraps under its text. */
+.diff-lines > .diff-line {
+  display: flex;
+  gap: 8px;
+  padding: 0 14px;
+}
+.diff-mark {
+  flex-shrink: 0;
+  user-select: none;
+  white-space: pre;
+}
+.diff-text {
+  min-width: 0;
+  min-height: 20px;
+  overflow-wrap: anywhere;
+}
+/* A rejected edit won't happen: what it would take out stays, and what it would put in doesn't. */
+.is-rejected .diff-line.add {
+  background: none;
+  color: var(--ink-muted);
+  text-decoration: line-through;
+}
+.is-rejected .diff-line.del {
+  background: none;
+  color: var(--ink);
+}
+.is-rejected .diff-mark {
+  visibility: hidden;
+}
+.diff-edit > .row-note {
+  margin: 7px 14px 0;
+  font-size: 13px;
+}
+.diff-edit > .review-hint {
+  margin: 4px 14px 0;
+}
+.diff-edit > .review-hint[hidden] {
+  display: block !important;
+  visibility: hidden;
+}
+.diff-edit.is-overridden:not(.needs-review)::before {
+  top: 17px;
+}
+.diff-edit.needs-review::before {
+  top: 9px;
+}
+@media (max-width: 650px) {
+  .diff-head .seg-group {
+    margin-left: -9px;
+  }
+}

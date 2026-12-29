@@ -11,5 +11,29 @@ import * as gallery from './gallery/view.ts';
 import './gallery/style.css';
 import * as html from './html/view.ts';
 import './html/style.css';
+import * as rank from './rank/view.ts';
+import './rank/style.css';
+import * as fields from './fields/view.ts';
+import './fields/style.css';
+import * as steps from './steps/view.ts';
+import './steps/style.css';
+import * as compare from './compare/view.ts';
+import './compare/style.css';
+import * as diff from './diff/view.ts';
+import './diff/style.css';
+import * as table from './table/view.ts';
+import './table/style.css';
 
-export const views: Record<string, BlockView> = { triage, choice, draft, gallery, html };
+export const views: Record<string, BlockView> = {
+  triage,
+  choice,
+  draft,
+  gallery,
+  rank,
+  fields,
+  steps,
+  compare,
+  diff,
+  table,
+  html,
+};

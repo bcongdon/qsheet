@@ -1,6 +1,6 @@
 ---
 name: qsheet
-description: Put decisions to the user on an interactive page (a "qsheet") instead of a wall of chat, then read their answers back as structured data. Use when the user has several things to decide or review at once — triaging PRs, tasks, alerts or dependency upgrades, choosing between approaches, comparing screenshots or design variants, editing a draft message, or marking up a plan — or when they say "make me a qsheet" or "run it by me". Not for a single yes/no question; ask that in chat.
+description: Put decisions to the user on an interactive page (a "qsheet") instead of a wall of chat, then read their answers back as structured data. Use when the user has several things to decide or review at once — triaging PRs, tasks, alerts or dependency upgrades, choosing between approaches, comparing screenshots or drafts, filling in missing details, editing a message or a plan, approving edits to a file, or checking data you extracted — or when they say "make me a qsheet" or "run it by me". Not for a single yes/no question; ask that in chat.
 ---
 
 # qsheet
@@ -44,7 +44,7 @@ To ask a follow-up on the same page, edit the file and run `qsheet update <id> p
 
 The Markdown summary has three parts that matter:
 
-- **Overrides & User Input:** what they changed or typed. Start here.
+- **Overrides & User Input:** what they changed or typed. Start here. `Note on <question>` is what they wrote under a question as a whole. If it asks you something, answer it, and hold off on that decision when the answer could change it, even if your suggestion is still in place.
 - **Unchanged AI Defaults:** `confirmed` means they clicked your suggestion. `untouched` means they submitted without touching it, which is weaker: before doing anything destructive, public or hard to undo on an `untouched` answer, check with them.
 - **Inline Annotations and notes:** a `change` is an instruction, a `question` needs an answer, a `nit` is optional and `approve` is a sign-off. A note beats the option it's attached to.
 
@@ -148,11 +148,113 @@ variants:
 
 Image paths are relative to the Markdown file, and the images are copied in. For many screens per variant, add `rows: [{ id: home, label: Home }]` and give each variant `images: { home: ./shots/a-home.png }` instead of `src`. `blind: true` hides the variant names; add `allow_unblind: true` to let the user reveal them.
 
+### rank: put a short list in order
+
+````markdown
+```qsheet:rank
+id: priorities
+prompt: "What should we fix first?"
+default: [search, login]
+items:
+  - { id: login, label: "Login timeouts", description: "About 2% of sign-ins" }
+  - { id: search, label: "Slow search" }
+```
+````
+
+`default` is your suggested order and must name every item once. The answer is the list of IDs, most important first.
+
+### fields: several short answers at once
+
+````markdown
+```qsheet:fields
+id: booking
+prompt: "A few details for the booking"
+fields:
+  - { id: size, label: "Party size", type: number, unit: people, default: 4 }
+  - { id: date, label: Date, type: date, default: 2027-01-15 }
+  - { id: name, label: "Name for the table" }
+  - { id: outdoors, label: "Outdoors is fine", type: boolean }
+```
+````
+
+Types are `text` (the default), `number`, `date` and `boolean`. Add `required: true` to the block if you can't go on without them, and `optional: true` to the fields you can.
+
+### steps: a plan to edit before you start
+
+````markdown
+```qsheet:steps
+id: migration
+prompt: "My plan for the migration"
+steps:
+  - { id: backup, text: "Back up the orders table", description: "About 20 minutes" }
+  - { id: copy, text: "Copy the values over in batches" }
+```
+````
+
+Do exactly the steps in the answer, in its order. `removed` lists what they took out: don't do those.
+
+### compare: pick between pieces of text
+
+````markdown
+```qsheet:compare
+id: reply
+prompt: "Which reply should I send?"
+default: short
+options:
+  - { value: short, label: Short, text: "This is fixed in 2.4, out on Tuesday." }
+  - value: detailed
+    label: Detailed
+    text: |
+      Two saves at the same moment could overwrite each other. 2.4 puts them in a queue.
+```
+````
+
+The user can edit the one they pick, so use `text` from the answer rather than your own copy.
+
+### diff: edits to accept or reject
+
+Put the output of `git diff` below `---`. Use this for changes that won't become a pull request.
+
+````markdown
+```qsheet:diff
+id: retries
+prompt: "One edit to the retry settings"
+default: accept
+---
+--- a/retry.yaml
++++ b/retry.yaml
+@@ -7,3 +7,3 @@
+ timeout: 30s
+-max_retries: 5
++max_retries: 2
+ backoff: fixed
+```
+````
+
+Each hunk is one edit, answered under the ID `<file>:<line>`. Without a patch, list them: `edits: [{ id, file, line, before, after }]`. Apply only what comes back as `accept`, and read the comments.
+
+### table: values for the user to correct
+
+````markdown
+```qsheet:table
+id: receipts
+prompt: "What I read from your receipts"
+columns:
+  - { key: shop, label: Shop }
+  - { key: total, label: Total, type: number, decimals: 2 }
+rows:
+  - { id: r1, cells: { shop: "Corner Hardware", total: 38.20 } }
+  - { id: r2, cells: { shop: "Blue Door Cafe", total: 71.50 }, unsure: [total] }
+```
+````
+
+List the columns you may have misread under `unsure`. The answer's `value` is the corrected table, `changes` what they fixed, and `unchecked` the unsure cells they never looked at.
+
 ### html: when nothing else fits
 
 HTML, CSS and script below a `---` line run in a sandboxed frame. Read `window.qsheet.initialValue` and call `window.qsheet.setValue(value)` with anything JSON-serializable. Give the block an `id`, a `label` and a `default`. Prefer the other blocks.
 
-Full syntax: `docs/pages.md` in the clone. Worked examples: `examples/`, starting with `pr-triage.md`; `every-state.md` uses every block.
+Full syntax: `docs/pages.md` in the clone. Worked examples: `examples/`, starting with `pr-triage.md`; `spring-launch.md` has forms, plans, edits and tables, and `every-state.md` uses every block.
 
 ## When something's off
 

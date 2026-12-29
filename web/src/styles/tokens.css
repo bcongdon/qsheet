@@ -75,6 +75,8 @@
   --measure: 82ch;
   /* How far a table's rules, stripes and gutter marks reach past the text edge. compact.css sets it to 0. */
   --bleed: 16px;
+  /* From the edge of a segmented button to its text. */
+  --pill-pad: 14px;
 }
 [data-theme='dark'] {
   --chrome: #13151b;

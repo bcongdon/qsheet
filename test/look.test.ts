@@ -122,3 +122,39 @@ test('an answer gets a check without moving any button', { timeout: 60000 }, asy
     assert.deepEqual(await boxes(), before, name);
   }
 });
+
+test(
+  "a gallery card's caption lines up with its name, and notes line up across cards",
+  { timeout: 60000 },
+  async (t) => {
+    const { page } = await browserFixture(t, { example: 'every-state.md', all: false });
+    const cards = await page.locator('[data-block-id="header"] .gallery-1d-card').evaluateAll((nodes) =>
+      nodes.map((card) => {
+        const box = (selector: string) => card.querySelector(selector)?.getBoundingClientRect();
+        const [name, caption, note] = ['.variant-name', '.variant-spec', '.variant-note-input'].map(box);
+        return { name: name!.left, caption: caption?.left, captionEnds: caption?.bottom, note: note!.top };
+      }),
+    );
+    for (const { name, caption, captionEnds, note } of cards) {
+      if (caption !== undefined) assert.equal(caption, name);
+      assert.equal((captionEnds ?? 0) < note, true);
+      assert.equal(note, cards[0].note);
+    }
+    assert.equal(cards.filter((card) => card.caption !== undefined).length, 2);
+  },
+);
+
+test('a text field shows all of its text at any width', { timeout: 60000 }, async (t) => {
+  const { page } = await browserFixture(t, { example: 'spring-launch.md', all: false });
+  const cut = await page.locator('.growing-field').evaluateAll((fields) =>
+    fields.flatMap((field) => {
+      const text = field.querySelector('textarea')!;
+      const widths = Array.from({ length: 300 }, (_, index) => 120 + index);
+      return widths.filter((width) => {
+        (field as HTMLElement).style.width = `${width}px`;
+        return text.scrollHeight > text.clientHeight + 1;
+      });
+    }),
+  );
+  assert.deepEqual(cut, []);
+});

@@ -1,0 +1,90 @@
+/* Pieces of text to pick from, up to three across. */
+.compare-group {
+  display: grid;
+  grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+  gap: 16px;
+}
+.compare-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 8px 16px 14px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.sheet:not(.is-readonly) .compare-card {
+  cursor: pointer;
+}
+.sheet:not(.is-readonly) .compare-card:not(.is-picked, .is-suggested):hover {
+  border-color: var(--border-strong);
+}
+/* As in a gallery: accent for the reviewer's pick, grey for a suggestion. */
+.compare-card.is-suggested {
+  border-color: var(--ink-muted);
+}
+.compare-card.is-picked {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.compare-head {
+  display: flex;
+  align-items: center;
+  min-height: 28px;
+}
+.compare-pick {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  padding: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 24px;
+  text-align: left;
+}
+.compare-head > .btn-text:last-child {
+  margin-right: -6px;
+}
+/* Its place is kept, so the label beside it never rewraps. */
+.compare-head > .is-hidden {
+  visibility: hidden;
+}
+.compare-edited {
+  color: var(--accent-text);
+  font-size: 12.5px;
+}
+.compare-description {
+  margin-top: 1px;
+  color: var(--ink-secondary);
+  font-size: 13.5px;
+  line-height: 20px;
+}
+.compare-body {
+  flex: 1;
+  margin-top: 6px;
+  font-size: 14.5px;
+  line-height: 22px;
+}
+.compare-text {
+  overflow-wrap: anywhere;
+}
+.compare-text:not(.markdown) {
+  white-space: pre-wrap;
+}
+/* The field's box hangs outside the text's own, so plain text stays put when it becomes one. */
+.compare-field {
+  --field-pad: 4px 8px;
+  margin: -5px -9px;
+  cursor: text;
+}
+.compare-field > textarea,
+.compare-field > textarea:focus-visible {
+  border-color: var(--border);
+}
+@media (max-width: 650px) {
+  .compare-group {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+}

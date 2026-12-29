@@ -173,6 +173,7 @@ function submittedEvent(
 ): FeedEvent & { summary: string } {
   const overrides = submission.summary_stats?.user_overrides || 0;
   const annotations = submission.annotations?.length || 0;
+  const notes = submission.summary_stats?.question_notes;
   return {
     event: 'submitted',
     id,
@@ -180,6 +181,7 @@ function submittedEvent(
     submissionId: path.basename(file, '.json'),
     path: file,
     status: submission.status,
-    summary: `${overrides} overrides, ${annotations} annotations`,
+    summary:
+      `${overrides} overrides, ${annotations} annotations` + (notes ? `, ${notes} notes on questions` : ''),
   };
 }

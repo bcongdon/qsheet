@@ -6,7 +6,7 @@ import { enhanceRich } from '../../web/src/rich-content.ts';
 import { blockSection, reviewHint } from '../../web/src/answer-ui.ts';
 import type { ViewContext } from '../../web/src/types.ts';
 import type { DraftAnswer, DraftBlock } from './schema.ts';
-import { lineDiff, type DiffType } from './line-diff.ts';
+import { lineDiff, type DiffType } from '../../web/src/line-diff.ts';
 
 const MODES = ['Write', 'Preview', 'Diff'] as const;
 type Mode = (typeof MODES)[number];

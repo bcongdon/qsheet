@@ -26,6 +26,8 @@ export interface AnswerField<Value = unknown> {
 export interface Answer {
   type: string;
   needs_review?: boolean;
+  /** What the user wrote about the question as a whole. Missing when they wrote nothing. */
+  note?: string;
 }
 
 /** `{ [block id]: answer }` */
@@ -132,6 +134,8 @@ export interface SummaryStats {
   user_overrides: number;
   user_inputs: number;
   annotations: number;
+  /** Questions with a note on them as a whole. Missing in older responses. */
+  question_notes?: number;
 }
 
 /** What the agent reads back. docs/pages.md describes it; add fields, but don't rename or remove any. */

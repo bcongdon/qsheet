@@ -46,8 +46,10 @@ export function markdownSummary(
   if (!response) return 'No submission yet.\n';
   const { canvas_id: id, revision, status, general_note: generalNote } = response;
   const summary = createSummary();
-  for (const [blockId, answer] of Object.entries(response.blocks || {}))
+  for (const [blockId, answer] of Object.entries(response.blocks || {})) {
     schemas[answer.type].summarize(blockId, answer, summary);
+    if (answer.note) summary.changed.push(`- Note on ${code(blockId)}: ${JSON.stringify(answer.note)}`);
+  }
   const annotations = (response.annotations || []).map(describeAnnotation);
   const list = (lines: string[]) => lines.join('\n') || 'None.';
   return `<!-- qsheet-response: ${id}@v${revision} status=${status} -->

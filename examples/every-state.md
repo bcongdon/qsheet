@@ -140,6 +140,17 @@ options:
   - { value: l, label: Large }
 ```
 
+```qsheet:rank
+id: order
+prompt: A list to put in order
+rationale: Drag a row, or focus it and hold Shift with the arrow keys.
+default: [backups, alerts, docs]
+items:
+  - { id: alerts, label: Quieter alerts, description: "Half of last month's pages needed no action." }
+  - { id: backups, label: Tested backups }
+  - { id: docs, label: Setup guide }
+```
+
 ## Triage
 
 ### List layout
@@ -301,6 +312,67 @@ latency.oninput=()=>update(true);update(false);
 </script>
 ```
 
+## Forms, plans and tables
+
+```qsheet:fields
+id: trip
+prompt: A short form
+fields:
+  - { id: people, label: People, type: number, unit: seats, default: 4 }
+  - { id: day, label: Day, type: date, default: 2027-01-15 }
+  - { id: name, label: Name, placeholder: Who the booking is for }
+  - { id: window, label: Window seats, type: boolean, default: true, description: At a small extra cost }
+```
+
+```qsheet:steps
+id: move
+prompt: A plan to edit
+steps:
+  - { id: list, text: List what is in the old store }
+  - { id: copy, text: Copy it over, description: Takes about an hour }
+  - { id: check, text: Compare the two }
+```
+
+```qsheet:compare
+id: tagline
+prompt: Text to pick from
+default: plain
+format: markdown
+options:
+  - { value: plain, label: Plain, text: "Put decisions on a page." }
+  - { value: warm, label: Warm, text: "Decide things **together**, on one page.", description: One word is bold }
+```
+
+```qsheet:diff
+id: patch
+prompt: A patch
+---
+--- a/settings.ini
++++ b/settings.ini
+@@ -3,4 +3,4 @@ [cache]
+ size = 64
+-ttl = 60
++ttl = 300
+ 
+ [log]
+@@ -12,2 +12,3 @@ [log]
+ level = info
++format = json
+ path = app.log
+```
+
+```qsheet:table
+id: contacts
+prompt: Values to check
+columns:
+  - { key: name, label: Name }
+  - { key: city, label: City }
+  - { key: orders, label: Orders, type: number }
+rows:
+  - { id: c1, cells: { name: Robin Example, city: Lyon, orders: 12 } }
+  - { id: c2, cells: { name: Sam Sample, city: Porto, orders: 7 }, unsure: [city] }
+```
+
 ## Gallery
 
 ```qsheet:gallery
@@ -311,7 +383,7 @@ columns: 3
 default: B
 allow_variant_notes: true
 variants:
-  - { id: A, src: './assets/matrix/a-home.svg', label: Crisp neutral }
-  - { id: B, src: './assets/matrix/b-home.svg', label: Compact dense }
+  - { id: A, src: './assets/matrix/a-home.svg', label: Crisp neutral, caption: Closest to what we have today }
+  - { id: B, src: './assets/matrix/b-home.svg', label: Compact dense, caption: 'Fits twice as many rows on a laptop, but the headings are small and need a second look on phones', meta: { Rows: 24, Width: 1280 } }
   - { id: C, src: './assets/matrix/c-home.svg', label: Editorial hairline }
 ```

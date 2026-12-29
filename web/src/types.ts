@@ -38,6 +38,11 @@ export interface BlockView<B extends Block = Block, A = unknown> {
   prepare?(boot: CanvasBoot): Promise<void>;
   /** Whether the block takes over the window when it is the only thing on the page. */
   fillsPage?(block: B): boolean;
+  /**
+   * What the link for a note on the whole question says, when "Add note" could be about a part of it. `false` leaves
+   * the link out, for a block with its own place for such a note.
+   */
+  questionNote?: string | false;
 }
 
 /** Everything the parts of the page share. See page-state.ts. */

@@ -4,7 +4,8 @@
 @media (pointer: coarse) {
   /* iOS zooms the page into any field with smaller text than this, and doesn't zoom back out. */
   input,
-  textarea {
+  textarea,
+  .growing-field::after {
     font-size: 16px !important;
   }
 }

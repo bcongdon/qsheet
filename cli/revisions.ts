@@ -15,11 +15,13 @@ function carryBlocks(
   for (const block of document.blocks) {
     const oldBlock = oldDocument.blocks.find((old) => old.id === block.id && old.type === block.type);
     const answer = saved[block.id];
+    // A note on the question stays while there is a question with that ID, even one of another type.
+    if (answer?.note) blocks[block.id].note = answer.note;
     if (!oldBlock || !answer) continue;
     const fresh = blocks[block.id];
     const carried = schemas[block.type].carryAnswer({ oldBlock, block, answer, fresh, revision });
     // Drafts are saved as the browser sent them, so don't rely on the type one claims.
-    blocks[block.id] = { ...carried, type: block.type };
+    blocks[block.id] = { ...carried, type: block.type, ...(answer.note ? { note: answer.note } : {}) };
   }
   return blocks;
 }

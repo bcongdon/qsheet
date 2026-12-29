@@ -32,7 +32,11 @@ function acceptBlocks(document: CanvasDocument, submitted: SubmissionPayload['bl
   for (const block of document.blocks) {
     const answer = blocks[block.id];
     if (!answer || answer.type !== block.type) throw badRequest(`Invalid response for ${block.id}`);
-    accepted[block.id] = schemas[block.type].acceptAnswer(block, answer);
+    // The note is about the question and belongs to no block type, so the schemas never see it.
+    const { note, ...own } = answer;
+    if (note !== undefined && typeof note !== 'string') throw badRequest(`Invalid note on ${block.id}`);
+    accepted[block.id] = schemas[block.type].acceptAnswer(block, own);
+    if (note) accepted[block.id].note = note;
   }
   const ids = new Set(document.blocks.map((block) => block.id));
   const unknown = Object.keys(blocks).find((id) => !ids.has(id));

@@ -91,9 +91,14 @@ Shortcuts are off while typing in a field, except those with `⌘` (or `Ctrl`) a
 |---|---|
 | Anywhere | `[` sidebar, `P` payload, `⌘↵` submit, then next canvas. `Esc` leaves a field or closes what's open. |
 | Prose | `M` annotates the selection or the focused piece. |
-| Annotation, row note, image note | `↵` or `⌘↵` saves it. It never submits the page. |
+| Question | `M` adds a note to the question that has focus. |
+| Annotation, any note, comment | `↵` or `⌘↵` saves it. It never submits the page. |
 | Choice | Arrows move, `Space` or `↵` picks, `O` goes to Other. |
 | Triage row | `J` `K` or `↓` `↑` move. `1`–`9` or the action's `key` picks and moves on. `N` note, `R` rationale. |
+| Ranking, plan | `↑` `↓` move between rows, `⇧↑` `⇧↓` move the row. In a step's text, `↵` starts another below it. |
+| Fields, table cell | `↵` confirms the value and goes to the next one, or to the cell below. |
+| Compare | Arrows move, `Space` or `↵` picks, `E` edits. |
+| Edit in a diff | `A` accepts, `R` rejects and moves on, `N` comments. `J` `K` or `↓` `↑` move. |
 | Draft | `⌘P` switches Write and Preview. `⇧⌘C` copies the text. |
 | Gallery | `←` `→` variant, `↑` `↓` screen, `Space` opens the image, `↵` picks, `N` note, `C` compares two, `B` blind labels where `allow_unblind` is on. With nothing focused, these go to the gallery last used, or the first in view. |
 | Matrix | `T` swaps the axes. `1` `2` `3` set the thumbnail size. |

@@ -36,6 +36,7 @@ export function summaryStats(blocks: Answers, annotations: Annotation[]): Summar
     user_overrides: count((field) => field.source === 'user_override'),
     user_inputs: count((field) => field.source === 'user_input' && !field.untouched),
     annotations: annotations.length,
+    question_notes: Object.values(blocks).filter((answer) => answer.note).length,
   };
 }
 

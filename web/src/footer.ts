@@ -78,11 +78,12 @@ function statusText({ boot, model, readonly, submission, saveStatus, newRevision
   if (isDismissed(boot)) return 'Dismissed';
   if (readonly) return 'Read-only';
   if (submission) return 'Submitted';
-  const { user_overrides, user_inputs, annotations } = stats(model);
+  const { user_overrides, user_inputs, annotations, question_notes: notes } = stats(model);
   const modified = user_overrides + user_inputs;
   const parts = [saveStatus];
   if (modified) parts.push(`${modified} modified`);
   if (annotations) parts.push(countAnnotations(annotations));
+  if (notes) parts.push(`${notes} note${notes === 1 ? '' : 's'}`);
   return parts.join(' · ');
 }
 

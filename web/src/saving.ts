@@ -7,7 +7,9 @@ import { createUnsaved } from './unsaved.ts';
 
 const SAVE_DELAY_MS = 180;
 const CHANGED_ELSEWHERE = 412;
-const TEXT_FIELD = 'textarea,input:is(:not([type]),[type="text"],[type="search"]),[contenteditable]';
+/** Fields that hold something half-typed, which drawing the page again would take away. */
+const TEXT_FIELD =
+  'textarea,input:is(:not([type]),[type="text"],[type="search"],[type="number"],[type="date"]),[contenteditable]';
 
 /** What the page does when saving changes something. */
 export interface SavingHandlers {

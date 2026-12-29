@@ -21,7 +21,7 @@ Read https://raw.githubusercontent.com/bcongdon/qsheet/main/skills/qsheet/SKILL.
 
 ## What you get
 
-- Triage a list, answer a question, edit a draft or compare screenshots. If none of those fit, the agent can write its own HTML widget, which runs in a sandbox.
+- Triage a list, answer a question, rank priorities, fill in a short form, edit a plan or a draft, compare texts or screenshots, approve edits to a file, or correct a table. If none of those fit, the agent can write its own HTML widget, which runs in a sandbox.
 - The agent's suggestions are gray and your picks are in color.
 - Select any sentence to comment on it.
 - The agent reads back what you picked, which suggestions you changed, which you left alone, and your notes.
@@ -65,7 +65,7 @@ options:
 ```
 ````
 
-[`examples/every-state.md`](examples/every-state.md) shows every block. [`docs/pages.md`](docs/pages.md) has the full syntax and response format, and [`docs/reference.md`](docs/reference.md) the commands, settings and HTTP API.
+[`examples/every-state.md`](examples/every-state.md) shows every block, and [`examples/spring-launch.md`](examples/spring-launch.md) the ones for forms, plans, edits and tables. [`docs/pages.md`](docs/pages.md) has the full syntax and response format, and [`docs/reference.md`](docs/reference.md) the commands, settings and HTTP API.
 
 ## Agent skill
 

@@ -294,6 +294,8 @@
   }
 }
 .gallery-1d-card {
+  display: flex;
+  flex-direction: column;
   min-width: 0;
   border: 1px solid var(--border);
   border-radius: 6px;
@@ -474,10 +476,23 @@
 .gallery-1d-card .shot-card:focus-visible {
   outline-offset: -2px;
 }
+/* Notes sit at the bottom, so they line up across cards whose captions differ in length. */
 .gallery-1d-card .variant-col-head {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
   border-top: 1px solid var(--border-subtle);
   background: none;
   box-shadow: none;
+}
+.gallery-1d-card .variant-spec {
+  font-size: 12.5px;
+  line-height: 1.45;
+  white-space: normal;
+}
+.gallery-1d-card .variant-note-input {
+  flex-shrink: 0;
+  margin-top: auto;
 }
 
 /* Lightbox: top bar, one or two panes with a note under each, and a strip of screens and variants */

@@ -2,12 +2,11 @@
 // Rows may carry a `group` (rendered as a subheading; rows cluster by first appearance), a markdown `detail` line
 // and a `rationale`. This file puts the block together:
 //   row.ts           one row's answer, buttons and note
-//   row-extras.ts    the note field and the rationale
+//   row-extras.ts    the rationale, and the line it shares with the note
 //   list-layout.ts   where a row's parts go: `list`
 //   table-layout.ts  where a row's parts go: `table` and `matrix`
 //   cells.ts         columns and cell types
 //   filters.ts       All / Needs input / Modified
-//   keyboard.ts      shortcuts
 import { el, button } from '../../web/src/dom.ts';
 import { blockSection, type reviewHint } from '../../web/src/answer-ui.ts';
 import type { Picked } from '../../core/answers.ts';
@@ -16,9 +15,10 @@ import type { ViewContext } from '../../web/src/types.ts';
 import { columnsOf } from './cells.ts';
 import { createFilters } from './filters.ts';
 import { createRow } from './row.ts';
-import { rowShortcuts } from './keyboard.ts';
+import { rowShortcuts } from '../../web/src/row-shortcuts.ts';
 import type { TriageRowEntry } from './row.ts';
-import type { RowNote, Rationale } from './row-extras.ts';
+import type { RowNote } from '../../web/src/row-note.ts';
+import type { Rationale } from './row-extras.ts';
 import type { TriageAction, TriageAnswer, TriageBlock, TriageColumn, TriageRow } from './schema.ts';
 import * as listLayout from './list-layout.ts';
 import * as tableLayout from './table-layout.ts';
@@ -70,6 +70,8 @@ const LAYOUTS: Record<TriageView['layout'], TriageLayout> = {
   table: tableLayout,
   matrix: tableLayout,
 };
+
+export const questionNote = 'Add note on the whole list';
 
 export function mount(block: TriageBlock, answer: TriageAnswer, ctx: ViewContext): HTMLElement {
   const view: TriageView = {

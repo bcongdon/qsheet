@@ -5,6 +5,7 @@ import { mountAnnotations } from './annotations.ts';
 import { el } from './dom.ts';
 import { groupFigures, widenLargeFigures } from './figures.ts';
 import { renderMarkdown } from './markdown.ts';
+import { addQuestionNote } from './question-note.ts';
 import { enhanceRich } from './rich-content.ts';
 import type { CanvasState, ViewContext } from './types.ts';
 
@@ -116,10 +117,12 @@ function repeatsTitle(segment: Segment, title: string) {
 
 function mountBlock(id: string, state: CanvasState, ctx: ViewContext) {
   const block = ctx.boot.document.blocks.find((candidate) => candidate.id === id);
-  const mount = block && views[block.type]?.mount;
-  if (!mount) return null;
-  const node = mount(block, state.model.blocks[id], ctx);
+  const view = block && views[block.type];
+  if (!view) return null;
+  const answer = state.model.blocks[id];
+  const node = view.mount(block, answer, ctx);
   node.dataset.blockId = id;
+  if (view.questionNote !== false) addQuestionNote(node, answer, ctx, view.questionNote);
   return node;
 }
 

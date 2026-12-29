@@ -1,0 +1,91 @@
+/* A plan to edit. The rows, grips and arrows are in controls.css. */
+.step-body {
+  flex: 1;
+  min-width: 0;
+}
+/* The field's box hangs left of the text, so the text stays in line with everything around it. */
+.step-text.growing-field {
+  --field-pad: 0 6px;
+  margin: -1px 0 -1px -7px;
+}
+.step-text {
+  overflow-wrap: anywhere;
+}
+.step-text > textarea::placeholder {
+  color: var(--ink-muted);
+}
+.step-text > textarea:not(:read-only):is(:hover, :focus) {
+  border-color: var(--border);
+}
+.step-description {
+  color: var(--ink-secondary);
+  font-size: 13.5px;
+  line-height: 20px;
+}
+.is-removed :is(.step-text, .step-text > textarea) {
+  color: var(--ink-muted);
+  text-decoration: line-through;
+}
+.steps-block .is-removed .order-position {
+  color: var(--ink-muted);
+  font-weight: 400;
+}
+/* Wide enough for the longest word, so the text doesn't rewrap when it appears. */
+.step-change {
+  flex: 0 0 64px;
+  color: var(--accent-text);
+  font-size: 12.5px;
+  text-align: right;
+}
+.step-remove {
+  flex: 0 0 54px;
+  padding: 0;
+  color: var(--ink-secondary);
+  font-size: 13px;
+  line-height: 24px;
+  text-align: right;
+}
+.step-remove:is(:hover, :focus-visible) {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.step-add {
+  align-self: flex-start;
+  padding: 0;
+  color: var(--ink-secondary);
+  font-size: 14px;
+  line-height: 26px;
+}
+.step-add::before {
+  content: '+';
+  margin-right: 5px;
+}
+.step-add:is(:hover, :focus-visible) {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+/* On a phone the text gets the first line to itself, and what can be done with it goes underneath. */
+@media (max-width: 650px) {
+  .steps-block .order-row:has(.order-grip) {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+  .steps-block .order-row:has(.order-grip) > .step-body {
+    flex-basis: calc(100% - 64px);
+  }
+  .steps-block .step-change {
+    flex: 1;
+    padding-left: 54px;
+    line-height: 34px;
+    text-align: left;
+  }
+  .steps-block .step-remove {
+    line-height: 34px;
+  }
+  .steps-block .order-row > .order-arrow {
+    height: 34px;
+    margin-top: 0;
+  }
+}

@@ -1,0 +1,30 @@
+/* A list to put in order. The rows, grips and arrows are in controls.css. */
+.rank-label {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.rank-description {
+  display: block;
+  color: var(--ink-secondary);
+  font-size: 13.5px;
+  line-height: 20px;
+}
+/* Wide enough for the longest text, so the labels don't rewrap when it appears. */
+.rank-suggestion {
+  flex: 0 0 90px;
+  color: var(--ink-muted);
+  font-size: 12.5px;
+  text-align: right;
+}
+/* A phone hasn't the width for it. Reset still brings the suggested order back. */
+@media (max-width: 650px) {
+  .rank-suggestion {
+    display: none;
+  }
+}
+/* Wide enough for every status, so the buttons stay put. */
+.rank-status {
+  min-width: 138px;
+  padding-left: 6px;
+}

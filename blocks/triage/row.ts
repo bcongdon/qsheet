@@ -2,9 +2,10 @@
 import { el, button } from '../../web/src/dom.ts';
 import { pickOption, syncOption } from '../../web/src/answer-ui.ts';
 import { inlineMarkdown, withoutMarkdown } from './cells.ts';
-import { createNote, createRationale } from './row-extras.ts';
+import { createNote, type RowNote } from '../../web/src/row-note.ts';
+import { createRationale } from './row-extras.ts';
 import { isRowModified } from './filters.ts';
-import type { RowNote, Rationale } from './row-extras.ts';
+import type { Rationale } from './row-extras.ts';
 import type { TriageAction, TriageRow, TriageRowAnswer } from './schema.ts';
 import type { TriageLayout, TriageView } from './view.ts';
 
@@ -38,8 +39,8 @@ export function createRow(
     block.allow_notes === false
       ? null
       : createNote({
-          row,
-          block,
+          label: `Note on ${row.id}`,
+          placeholder: row.note_placeholder || block.note_placeholder,
           locked,
           getAnswer: () => getAnswer().note,
           onChange: view.changed,

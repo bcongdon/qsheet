@@ -120,5 +120,6 @@ function showMissingField(workspace: HTMLElement, blockId: string) {
   block.classList.add('missing-field');
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   block.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'center' });
-  (block.querySelector<HTMLElement>(':is(input,button,textarea):not(:disabled)') || block).focus();
+  const field = ':is(input,button,textarea):not(:disabled, .question-note *)';
+  (block.querySelector<HTMLElement>(field) || block).focus();
 }

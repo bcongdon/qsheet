@@ -1,12 +1,18 @@
 // Shortcuts while focus is on a row or its buttons: J/K or arrows move, N opens the note, R the rationale, and an
 // action's own key or its number picks it and moves on.
-import { notAShortcut } from '../../web/src/answer-ui.ts';
-import type { TriageRowEntry } from './row.ts';
-import type { TriageAction } from './schema.ts';
+import { notAShortcut } from './answer-ui.ts';
 
-const isShown = (entry: TriageRowEntry) => !entry.node.hidden;
+/** One row of a list where each takes an action. */
+interface ShortcutRow {
+  node: HTMLElement;
+  note: { reveal(): void } | null;
+  rationale?: { toggle(): void } | null;
+  pick(action: string): void;
+}
 
-export function rowShortcuts(entries: TriageRowEntry[], actions: TriageAction[]) {
+const isShown = (entry: ShortcutRow) => !entry.node.hidden;
+
+export function rowShortcuts(entries: ShortcutRow[], actions: { value: string; key?: string }[]) {
   return (event: KeyboardEvent) => {
     if (notAShortcut(event)) return;
     const entry = entries.find(({ node }) => node.contains(event.target as Node | null));
@@ -34,14 +40,14 @@ export function rowShortcuts(entries: TriageRowEntry[], actions: TriageAction[])
   };
 }
 
-function focusNeighbour(entries: TriageRowEntry[], entry: TriageRowEntry, step: number) {
+function focusNeighbour(entries: ShortcutRow[], entry: ShortcutRow, step: number) {
   const shown = entries.filter(isShown);
   const target = shown.indexOf(entry) + step;
   shown[Math.max(0, Math.min(shown.length - 1, target))].node.focus();
 }
 
 // The next row still showing, or the last one. The pick may have hidden the current row, or every row.
-function focusAfterPick(entries: TriageRowEntry[], entry: TriageRowEntry) {
+function focusAfterPick(entries: ShortcutRow[], entry: ShortcutRow) {
   const next = entries.slice(entries.indexOf(entry) + 1).find(isShown) || entries.findLast(isShown);
   next?.node.focus();
 }

@@ -1,0 +1,133 @@
+/*
+ * A table to correct. Cells are fields without a box until the pointer or the keyboard is on one. The table reaches past
+ * the text edge by a cell's padding, so its text lines up with the text around it.
+ */
+.values-scroller {
+  margin-inline: -10px;
+  overflow-x: auto;
+}
+/* Fixed, so the columns keep the widths they started with. As wide as its text needs, up to the full column. */
+.values-table {
+  width: 100%;
+  min-width: min(var(--table-width), 1180px);
+  border-collapse: collapse;
+  font-size: 14.5px;
+  line-height: 22px;
+  table-layout: fixed;
+}
+.values-table th {
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border-strong);
+  color: var(--ink-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.values-table td {
+  padding: 2px;
+  border-bottom: 1px solid var(--border-subtle);
+  vertical-align: top;
+}
+.values-table .cell-field {
+  --field-pad: 4px 7px;
+}
+.values-table .cell-text {
+  min-height: 32px;
+  padding: 5px 8px;
+  overflow-wrap: anywhere;
+}
+.values-table .is-number,
+.values-table .is-number textarea {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.values-table .cell-field > textarea:hover {
+  border-color: var(--border);
+}
+.values-table .cell-field > textarea:focus-visible {
+  outline-offset: -1px;
+}
+.values-table .is-changed :is(textarea, .cell-text) {
+  color: var(--accent-text);
+}
+/* A question mark as well as the color. Its space is there from the start, so the text doesn't move when it goes. */
+.values-table .was-unsure {
+  position: relative;
+}
+.values-table .was-unsure .cell-field {
+  --field-pad: 4px 20px 4px 7px;
+}
+.values-table .was-unsure .cell-text {
+  padding-right: 21px;
+}
+.values-table .is-unsure {
+  background: color-mix(in srgb, var(--warn-border) 13%, transparent);
+}
+.values-table .is-unsure::after {
+  content: '?';
+  position: absolute;
+  top: 7px;
+  right: 9px;
+  color: var(--warn-ink);
+  font-weight: 600;
+  pointer-events: none;
+}
+/* Numbers end at the right, so theirs goes in front. */
+.values-table .was-unsure.is-number .cell-field {
+  --field-pad: 4px 7px 4px 20px;
+}
+.values-table .was-unsure.is-number .cell-text {
+  padding: 5px 8px 5px 21px;
+}
+.values-table .is-unsure.is-number::after {
+  right: auto;
+  left: 9px;
+}
+/* Each row becomes a list of its cells, with the column's name beside each. */
+@media (max-width: 650px) {
+  .values-scroller {
+    margin-inline: 0;
+  }
+  .values-table {
+    min-width: 0;
+  }
+  .values-table,
+  .values-table tbody {
+    display: block;
+  }
+  .values-table :is(colgroup, thead) {
+    display: none;
+  }
+  .values-table tr {
+    display: block;
+    padding: 6px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .values-table td {
+    display: grid;
+    grid-template-columns: minmax(80px, 32%) minmax(0, 1fr);
+    border-bottom: 0;
+  }
+  .values-table td::before {
+    content: attr(data-label);
+    padding: 5px 8px 5px 0;
+    color: var(--ink-secondary);
+    font-size: 13.5px;
+  }
+  .values-table .is-number,
+  .values-table .is-number textarea {
+    text-align: left;
+  }
+  .values-table .was-unsure.is-number .cell-field {
+    --field-pad: 4px 20px 4px 7px;
+  }
+  .values-table .was-unsure.is-number .cell-text {
+    padding: 5px 21px 5px 8px;
+  }
+  .values-table .is-unsure.is-number::after {
+    right: 9px;
+    left: auto;
+  }
+}

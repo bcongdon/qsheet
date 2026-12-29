@@ -17,7 +17,7 @@ blocks/
 1. Copy the folder closest to what you want. `choice/` is the smallest.
 2. Change `type` in `schema.ts`. That is the name authors write: `` ```qsheet:<type> ``.
 3. Add it to `schemas.ts` and `views.ts`. The second lists its view and its `style.css`.
-4. Test it in the same folder: `choice/choice.test.ts` shows how, with a page written in the test. `test/block-schemas.test.ts` already checks every type against the contract below.
+4. Test it in the same folder: `choice/choice.test.ts` shows how, with a page written in the test, and `test/block-page.ts` has helpers for one block. `test/block-schemas.test.ts` already checks every type against the contract below.
 5. Tell authors about it: a section in `docs/pages.md`, a short one in `skills/qsheet/SKILL.md` so agents use it, and an example in `examples/every-state.md`.
 6. `npm run check`, then commit `dist/` with the rest.
 
@@ -58,6 +58,8 @@ Export `mount(block, answer, ctx)` and return an element. `ctx` is a `ViewContex
 
 Export `prepare(boot)` too if something asynchronous has to happen before the first draw.
 
+The page adds an "Add note" link under every question and keeps the text as `note` on the answer, so a block has nothing to do for it, and `acceptAnswer` never sees it. Export `questionNote` with other words for the link if "Add note" could be about one part of the block, or `false` if the block has its own place for a note on the whole question.
+
 Export `fillsPage(block)` returning true for a block that should take over the whole window when it is the only thing on the page, as a comparison matrix does.
 
 `choice/view.ts` shows the usual shape: draw everything once, then one `update()` that brings classes and labels in line with the answer. Redrawing less keeps focus where the user left it.
@@ -67,8 +69,12 @@ Use what's already there so a new block looks and behaves like the others:
 | From | Use |
 |---|---|
 | `web/src/dom.ts` | `el`, `button` |
-| `web/src/answer-ui.ts` | `blockSection`: the outer element, as wide as prose and with the shared marks in the margin. Pass `{ wide: true }` for the full column, `{ marksParts: true }` if parts carry their own marks. Toggle `is-overridden` on it when the user changes the answer. `pickOption` and `syncOption`: record a click on an option, and show how it stands. `textField`: a labelled one-line field. `reviewHint`: "Changed in this revision". `notAShortcut`: whether to ignore a key press. |
+| `web/src/answer-ui.ts` | `growingField`: a text field as tall as its text. `answerFoot` and `resetAnswer`: the Keep and Reset line under a question answered in place. `blockSection`: the outer element, as wide as prose and with the shared marks in the margin. Pass `{ wide: true }` for the full column, `{ marksParts: true }` if parts carry their own marks. Toggle `is-overridden` on it when the user changes the answer. `pickOption` and `syncOption`: record a click on an option, and show how it stands. `textField`: a labelled one-line field. `reviewHint`: "Changed in this revision". `notAShortcut`: whether to ignore a key press. |
 | `core/answers.ts` | `setAnswer`, for answers that aren't a pick from options. Also set `answer.needs_review = false`; `pickOption` does both. `isModified`: whether to show the "you changed this" mark. |
+| `web/src/ordered-list.ts` | `orderedList`: numbered rows the user can drag or move with the keyboard |
+| `web/src/row-note.ts`, `web/src/row-shortcuts.ts` | The "Add note" field on a row, and the keys for a list of rows |
+| `core/action-rows.ts` | `actionRows`: the answer members for a list whose rows each take an action and a note |
+| `core/order.ts` | `insertMissing`: fits the user's order to a list the agent added to |
 | `web/src/markdown.ts` | `renderInline`, `renderMarkdown` |
 | `web/src/styles/tokens.css` | Color tokens |
 
@@ -76,4 +82,4 @@ If the question is required and unanswered on submit, the page focuses the block
 
 There is no unmount. A listener on `document` or `window` has to remove itself once `section.isConnected` is false.
 
-When a view outgrows one file, split it into files beside `view.ts` and keep `view.ts` as the place that puts them together. `triage/` and `gallery/` do this; each lists its files at the top of `view.ts`. Pass what the parts share as one object rather than through module variables, because a page can hold several blocks of the same type.
+When a view outgrows one file, split it into files beside `view.ts` and keep `view.ts` as the place that puts them together. `triage/`, `gallery/` and `fields/` do this; each lists its files at the top of `view.ts`. Pass what the parts share as one object rather than through module variables, because a page can hold several blocks of the same type.

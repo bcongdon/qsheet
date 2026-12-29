@@ -43,7 +43,7 @@ Every block needs an `id`, unique on the page, made of letters, digits, `.`, `_`
 
 `default` is the agent's suggestion. It must be one of the allowed values, or a list of them where several can be picked. Every block takes `required`. Submitting while a required one is unanswered (for triage, while any row is) scrolls to it and offers `Submit anyway`, so responses can still have gaps. Only single `choice` blocks are required by default.
 
-Draft and html blocks can hold raw text below a line with only `---`. If that text contains a code fence, use four backticks for the outer one. (`galley:` in place of `qsheet:` still works, for old pages.)
+Draft, html and diff blocks can hold raw text below a line with only `---`. If that text contains a code fence, use four backticks for the outer one. (`galley:` in place of `qsheet:` still works, for old pages.)
 
 ### choice
 
@@ -210,6 +210,198 @@ variants:
 ```
 ````
 
+### rank
+
+A short list to put in order of priority.
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `prompt` | string, required | | The question, as plain text. |
+| `items` | list, required | | Each has `id` and `label` (required), and `description`. |
+| `default` | list of item IDs | | Your suggested order, most important first. It must name every item once. Without it the items are shown as listed, and the answer is `null` until the user moves one or keeps the order. |
+| `rationale` | string | | A line under the prompt. |
+
+````markdown
+```qsheet:rank
+id: priorities
+prompt: "What should we fix first?"
+default: [search, login, export]
+rationale: "Search affects everyone; the export has a workaround."
+items:
+  - { id: login, label: "Login timeouts", description: "About 2% of sign-ins" }
+  - { id: search, label: "Slow search" }
+  - { id: export, label: "Broken CSV export" }
+```
+````
+
+### fields
+
+Several short answers at once.
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `prompt` | string, required | | Heading. |
+| `fields` | list, required | | See below. |
+| `rationale` | string | | A line under the prompt. |
+
+| Field of a field | Type | Meaning |
+|---|---|---|
+| `id`, `label` | string, required | |
+| `type` | `text`, `number`, `date`, `boolean` | `text` if left out. `boolean` is a Yes and a No. |
+| `default` | of that type | Your suggestion. Dates are `YYYY-MM-DD`. |
+| `description`, `placeholder` | string | A line under the label, and grey text in an empty field. |
+| `unit` | string | Shown at the end of a number. |
+| `optional` | boolean | With `required` on the block, this field may stay empty. |
+
+````markdown
+```qsheet:fields
+id: booking
+prompt: "A few details for the booking"
+fields:
+  - { id: size, label: "Party size", type: number, unit: people, default: 4 }
+  - { id: date, label: Date, type: date, default: 2027-01-15 }
+  - { id: name, label: "Name for the table" }
+  - { id: outdoors, label: "Outdoors is fine", type: boolean }
+```
+````
+
+### steps
+
+A plan to edit: the user can reword, move, remove and add steps.
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `prompt` | string, required | | Heading. |
+| `steps` | list, required | | Your plan, in order. Each has `id` and `text` (required), one line of plain text, and `description`. |
+| `allow_add` | boolean | `true` | `false` takes away "Add a step". |
+| `rationale` | string | | A line under the prompt. |
+
+There is no `default`: the steps are the suggestion.
+
+````markdown
+```qsheet:steps
+id: migration
+prompt: "My plan for the migration"
+rationale: "I'll do what is left, in this order."
+steps:
+  - { id: backup, text: "Back up the orders table", description: "About 20 minutes" }
+  - { id: column, text: "Add the new column, empty" }
+  - { id: copy, text: "Copy the values over in batches" }
+```
+````
+
+### compare
+
+Pick between pieces of text, side by side, and edit the one you pick.
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `prompt` | string, required | | The question, as plain text. |
+| `options` | list, required | | Each has `value`, `label` and `text` (required), and `description`. |
+| `default` | option value | | |
+| `format` | `plain`, `markdown` | `plain` | How `text` is shown. |
+| `allow_edit` | boolean | `true` | |
+| `rationale` | string | | A line under the prompt. |
+
+````markdown
+```qsheet:compare
+id: reply
+prompt: "Which reply should I send?"
+default: short
+options:
+  - value: short
+    label: Short
+    text: "This is fixed in 2.4, out on Tuesday."
+  - value: detailed
+    label: Detailed
+    text: |
+      Thanks for the clear steps.
+
+      Two saves at the same moment could overwrite each other. 2.4 puts them in a queue.
+```
+````
+
+### diff
+
+Edits to accept or reject one by one, each with a comment.
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `prompt` | string, required | | Heading. |
+| `edits` | list | | Edits written out; see below. Leave it out if you give a patch. |
+| `default` | `accept`, `reject` | | Your suggestion for every edit without its own. |
+| `allow_notes` | boolean | `true` | A comment field on each edit. |
+| `rationale` | string | | A line under the prompt. |
+
+The easy way is to put the output of `git diff` below `---`. Each hunk becomes an edit with the ID `<file>:<line>`, where the line is the first one it changes in the old file. A patch that renames a file, changes its mode or changes a binary file is an error, because there would be no lines to show; `git diff --no-renames` avoids the first. If the patch contains a code fence, open the block with four backticks.
+
+````markdown
+```qsheet:diff
+id: retries
+prompt: "One edit to the retry settings"
+default: accept
+---
+--- a/retry.yaml
++++ b/retry.yaml
+@@ -7,3 +7,3 @@
+ timeout: 30s
+-max_retries: 5
++max_retries: 2
+ backoff: fixed
+```
+````
+
+| Edit field | Type | Meaning |
+|---|---|---|
+| `id`, `file` | string, required | |
+| `before`, `after` | string | The old and new lines. Leave one out for a pure addition or removal. |
+| `line` | number | Where the change starts, for the user to find it. |
+| `default` | `accept`, `reject` | |
+| `rationale` | string | A line above the edit. |
+
+````markdown
+```qsheet:diff
+id: wording
+prompt: "Two edits to the welcome email"
+edits:
+  - { id: greeting, file: welcome.txt, line: 1, before: "Dear customer,", after: "Hi there," }
+  - id: closing
+    file: welcome.txt
+    rationale: "Nobody reads the last paragraph."
+    before: |
+      We look forward to a long and fruitful relationship.
+      Regards,
+    after: |
+      See you soon,
+```
+````
+
+### table
+
+Values you read out of something, for the user to correct.
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `prompt` | string, required | | Heading. |
+| `columns` | list, required | | Each has `key` and `label` (required). `type: number` lines numbers up and reads what is typed as a number. `decimals: 2` shows at least that many, as in `71.50`. |
+| `rows` | list, required | | Each has `id` and `cells` (required): column key to text, a number, or true or false. A cell left out is blank. |
+| `rationale` | string | | A line under the prompt. |
+
+`unsure` on a row lists the columns you may have read wrong. They are marked until the user changes them or says they are right. There is no `default`: the cells are the suggestion.
+
+````markdown
+```qsheet:table
+id: receipts
+prompt: "What I read from your receipts"
+columns:
+  - { key: shop, label: Shop }
+  - { key: total, label: Total, type: number, decimals: 2 }
+rows:
+  - { id: r1, cells: { shop: "Corner Hardware", total: 38.20 } }
+  - { id: r2, cells: { shop: "Blue Door Cafe", total: 71.50 }, unsure: [total] }
+```
+````
+
 ### html
 
 Your own widget, for when nothing else fits.
@@ -255,7 +447,7 @@ default: 50
 | `revision` | The revision that was answered. |
 | `status` | `submitted`, or `cancelled` if the user dismissed the page. Answers in a cancelled response were not approved. |
 | `submitted_at`, `duration_ms` | ISO time, and how long the page had been open. |
-| `summary_stats` | Counts: `total_fields`, `ai_default_untouched`, `ai_default_confirmed`, `user_overrides`, `user_inputs`, `annotations`. A triage row has two fields, its action and its note. |
+| `summary_stats` | Counts: `total_fields`, `ai_default_untouched`, `ai_default_confirmed`, `user_overrides`, `user_inputs`, `annotations`, `question_notes`. A triage row or an edit has two fields, its action and its note. |
 | `blocks` | Answers by block ID. |
 | `annotations` | Notes on the prose. |
 | `general_note` | Text, or `""`. |
@@ -276,7 +468,9 @@ Every answer says where its value came from. The server works this out from the 
 
 ### Blocks in the response
 
-Each has its `type`. All but triage hold the fields above directly.
+Each has its `type`. All but triage, diff and fields hold the fields above directly.
+
+Any of them can have a `note`: what the user wrote under the question as a whole, which may be feedback or a question back. It is missing if they wrote nothing. A gallery has its `overall_note` instead. A note doesn't answer a `required` question, so submitting still warns about it.
 
 | Type | `value` | Also |
 |---|---|---|
@@ -284,6 +478,12 @@ Each has its `type`. All but triage hold the fields above directly.
 | `triage` | | `rows`: `{ <row id>: { action, note } }`, each with the fields above. |
 | `draft` | the whole text | `edited`: whether it differs from the suggestion. |
 | `gallery` | variant ID, or a list | `layout` (`grid` or `matrix`), `variant_notes` by variant ID, `cell_notes` by `variant:row` (`variant:image` without `rows`), `overall_note`, and `blind_order`: the real IDs behind Option A, B, C. |
+| `rank` | every item ID, most important first | |
+| `fields` | | `fields`: `{ <field id>: { value, … } }`, each with the fields above. A number is a number, or the text if they typed something else, such as `6–8`. A date is `YYYY-MM-DD`, Yes and No are `true` and `false`, and an empty field is `null`. |
+| `steps` | the plan as it now stands: a list of `{ id, text }`. A step the user added has an ID starting with `added-`. | `removed`: the steps they took out, in the same form. |
+| `compare` | option value | `text`: what the picked option says, with the user's edits. `edits`: their version of each option they changed, by value. |
+| `diff` | | `rows`: `{ <edit id>: { action, note } }`, as in a triage. The action is `accept` or `reject`. |
+| `table` | every cell: `{ <row id>: { <column key>: value } }` | `changes`: what was corrected, as `{ row, column, from, to }`. `unchecked`: the `unsure` cells the user left alone, as `{ row, column }`. `checked`: `true` for each one they said is right, by `row/column`. Text typed in a number column stays text if it isn't a number. |
 | `html` | what the widget set | `meta`, if the widget sent it. |
 
 An annotation has `id`, `block_id`, `heading_path` and `comment`, and may have `quote` (the selected text) and `tag` (`change`, `question`, `nit` or `approve`). After a revision it can also have `needs_review` and `edited_in_revision`.
@@ -300,7 +500,7 @@ An annotation has `id`, `block_id`, `heading_path` and `comment`, and may have `
 
 ### Markdown summary
 
-`qsheet read <id> --format markdown` prints the same response in fewer words. A suggestion the user added a note to is listed with the changes, and so is a question left unanswered, as `null`.
+`qsheet read <id> --format markdown` prints the same response in fewer words. A suggestion the user added a note to is listed with the changes, and so is a question left unanswered, as `null`. A note on a whole question has a line of its own.
 
 ```markdown
 <!-- qsheet-response: g_abcdefghijklmnop@v1 status=submitted -->
@@ -309,6 +509,7 @@ An annotation has `id`, `block_id`, `heading_path` and `comment`, and may have `
 ### Overrides & User Input
 - `prs` / `pr-418`: `hold` — Note: "Ask for a v4.1 fallback"
 - `rollout`: `other` (overrode AI default `canary`) — Note: "25% for 45 minutes"
+- Note on `rollout`: "Who watches it on Saturday?"
 
 ### Unchanged AI Defaults
 - `prs` / `pr-412`: `merge` (untouched)
@@ -325,7 +526,7 @@ Full JSON: `/path/to/submissions/v1-20260102T030405678Z-0a1b2c.json`
 
 `qsheet update <id> <file>` replaces the page in place and makes it pending again. Old revisions stay readable from the version menu.
 
-Each question is compared with the last revision by a signature of its content. `default` and `rationale` aren't part of it, and neither is whitespace. Everything else in a block is, including labels, layout and image paths. An image changed under the same path is not noticed. A triage row is compared on its own, by `cells`, `options`, and the block's `actions` and `selection`, so editing one row leaves the others alone.
+Each question is compared with the last revision by a signature of its content. `default` and `rationale` aren't part of it, and neither is whitespace. Everything else in a block is, including labels, layout and image paths. An image changed under the same path is not noticed. A triage row is compared on its own, by `cells`, `options`, and the block's `actions` and `selection`, so editing one row leaves the others alone. So is each edit of a `diff`, by its file and text, and each field of a `fields` block.
 
 | Before | Question unchanged | Question changed |
 |---|---|---|
@@ -334,6 +535,10 @@ Each question is compared with the last revision by a signature of its content. 
 | New block or row | Starts fresh | |
 | Removed block or row | Gone from the new revision, still in the old one | |
 
-Notes on rows, variants and images stay while the thing they are about exists, and so does text typed under Other or in a gallery's overall note. An annotation follows its quoted text if that moved, and is flagged if the passage changed. The general note stays.
+When items are added to or removed from a `rank` block, the user's order is kept for the rest and new items go after the one they follow in the suggestion. A `steps` block does the same, and keeps the user's wording, the steps they added and the ones they removed. A step they reworded stays even if you drop it. An edit of a patch keeps its answer when only its line number changed. In a `table`, corrected cells stay corrected and the rest take your new values.
 
-A page that is open during an update doesn't switch by itself. The footer says a new revision is available, and edits made after that can't be saved; the user reloads to continue with what was saved before.
+To show the user the plan they made, publish it with the same IDs, including those of the steps they added.
+
+Notes on questions, rows, variants and images stay while the thing they are about exists, and so does text typed under Other or in a gallery's overall note. An annotation follows its quoted text if that moved, and is flagged if the passage changed. The general note stays.
+
+A page that is open during an update doesn't switch by itself. `Load vN` takes Submit's place in the footer, and answers given before the user loads it are carried over too.

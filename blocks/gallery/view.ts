@@ -56,6 +56,9 @@ export async function prepare(boot: CanvasBoot) {
 
 export const fillsPage = (block: GalleryBlock) => !!block.rows;
 
+/** It has an overall note, which the author can turn off. */
+export const questionNote = false;
+
 export function mount(block: GalleryBlock, answer: GalleryAnswer, ctx: ViewContext) {
   const state = createState(block);
   answer.variant_notes ||= {};

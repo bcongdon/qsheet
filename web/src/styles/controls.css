@@ -89,6 +89,61 @@
   pointer-events: auto;
 }
 
+/*
+ * Actions as borderless pills with one filled selection. Pills hang left by their padding where they start a line, so the text inside
+ * them shares the edge of the text around them.
+ */
+.seg-group {
+  display: inline-flex;
+  flex-shrink: 0;
+  gap: 2px;
+}
+@media (max-width: 650px) {
+  .seg-group {
+    width: max-content;
+    max-width: 100%;
+  }
+}
+.seg-btn {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 var(--pill-pad);
+  border-radius: 5px;
+  color: var(--ink-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.seg-btn:hover {
+  background: var(--fill-neutral-hover);
+  color: var(--ink);
+}
+.seg-btn.active-ai {
+  background: var(--fill-neutral);
+  color: var(--ink);
+}
+.seg-btn.active-user {
+  background: var(--accent);
+  color: var(--accent-ink-on);
+}
+/*
+ * The reviewer's own answer carries a check, so it differs from a suggestion by shape as well as color. The check and
+ * its gap take 15px out of the pill's own padding, so the pill keeps its width and its neighbors stay put.
+ */
+.seg-btn.active-user {
+  --check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 22'%3E%3Cpath d='M3 12.5C5 13.5 7.5 16 9 18.5C11.5 12.5 15.5 7 21 3.5' fill='none' stroke='%23000' stroke-width='4.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  padding: 0 calc(var(--pill-pad) - 7.5px);
+}
+.seg-btn.active-user::before {
+  content: '';
+  width: 11px;
+  height: 10px;
+  margin-right: 4px;
+  background: currentColor;
+  mask: var(--check) center / contain no-repeat;
+}
+
 /* Text fields and menus */
 .note-input,
 .variant-note-input,
@@ -125,6 +180,195 @@
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none' stroke='%237a838e' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1l4 4 4-4'/%3E%3C/svg%3E")
     no-repeat right 10px center;
   font-size: 12px;
+}
+
+/*
+ * Notes. The field takes the "Add note" line's own space, so opening one moves nothing: not the row, not the column.
+ * Its box hangs 10px left, so its text shares the edge of the text around it.
+ */
+.row-note {
+  display: flex;
+  align-items: center;
+  height: 20px;
+  margin-top: 2px;
+  /* A number or code cell would otherwise set it in monospace. */
+  font-family: var(--font-sans);
+}
+.row-note .note-input {
+  display: none;
+  flex: 1;
+  height: 28px;
+  max-width: 420px;
+  margin-left: -10px;
+  padding: 0 9px;
+  font-size: 13px;
+}
+.row-note.open .note-input {
+  display: block;
+}
+.row-note.open .note-add,
+.note-add:disabled,
+.row-note:has(.note-add:disabled):not(.open) {
+  display: none;
+}
+.note-add {
+  padding: 0;
+  color: var(--ink-secondary);
+  font-size: 13px;
+}
+.note-add::before {
+  content: '+';
+  margin-right: 4px;
+}
+.note-add:is(:hover, :focus-visible) {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* The note under a question. The link is as tall as the field that takes its place. */
+.question-note {
+  max-width: var(--measure);
+  min-height: 30px;
+}
+.question-note > .note-add {
+  height: 30px;
+}
+.question-note-field {
+  --field-pad: 4px 9px;
+  font-size: 14px;
+  line-height: 20px;
+}
+.question-note > .question-note-field > textarea {
+  border-color: var(--border);
+  background: var(--sheet);
+}
+
+/*
+ * A text field as tall as its text. An unseen copy of the text, in the same grid cell, gives it its height, so the two
+ * need the same font, padding and border: set those on .growing-field and both take them.
+ */
+.growing-field {
+  display: grid;
+  min-width: 0;
+}
+.growing-field::after {
+  content: attr(data-text) ' ';
+  visibility: hidden;
+}
+.growing-field::after,
+.growing-field > textarea {
+  grid-area: 1 / 1;
+  box-sizing: border-box;
+  min-width: 0;
+  width: 100%;
+  margin: 0;
+  padding: var(--field-pad, 0);
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: none;
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.growing-field > textarea {
+  overflow: hidden;
+  resize: none;
+  user-select: text;
+}
+.growing-field > textarea:disabled {
+  opacity: 1;
+}
+
+/* The line under a question that is answered in place: keep it as it is, or start over. */
+.answer-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin-left: -6px;
+  color: var(--ink-secondary);
+  font-size: 12.5px;
+}
+
+/*
+ * An ordered list. Rows are moved by a grip, a pair of arrows or the keyboard. A suggested order has grey numbers;
+ * once the user has answered (.is-answered on the block) they are in the accent.
+ */
+.order-list {
+  position: relative;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.order-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--sheet);
+  font-size: 15px;
+  line-height: 24px;
+}
+.order-row:has(.order-grip) {
+  cursor: grab;
+  user-select: none;
+}
+.order-row.is-dragging {
+  position: relative;
+  z-index: 1;
+  box-shadow: 0 3px 12px -4px var(--scrim);
+  cursor: grabbing;
+}
+.order-position {
+  flex: 0 0 18px;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.is-answered .order-position {
+  color: var(--accent-text);
+  font-weight: 600;
+}
+/* Two columns of dots, for grabbing. */
+.order-grip {
+  flex-shrink: 0;
+  width: 16px;
+  height: 24px;
+  padding: 5px 3px;
+  border-radius: 4px;
+  background: radial-gradient(circle, var(--ink-muted) 1.2px, transparent 1.6px) center / 5px 5px round;
+  background-clip: content-box;
+  cursor: inherit;
+  touch-action: none;
+}
+.order-arrow {
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 4px;
+  color: var(--ink-secondary);
+}
+.order-arrow + .order-arrow {
+  margin-left: -8px;
+}
+.order-arrow:hover {
+  background: var(--row-hover);
+  color: var(--ink);
+}
+.order-keys {
+  margin-left: auto;
+}
+@media (pointer: coarse) {
+  .order-keys {
+    display: none;
+  }
+  .order-arrow {
+    width: 34px;
+    height: 34px;
+    margin-top: -5px;
+  }
 }
 
 /* Key caps */

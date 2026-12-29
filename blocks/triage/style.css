@@ -8,7 +8,6 @@
 
 /* Title and filters */
 .block-frame {
-  --pill-pad: 14px;
   margin-inline: calc(-1 * var(--bleed));
 }
 .block-head {
@@ -371,61 +370,6 @@
   line-height: 1.5;
 }
 
-/*
- * Actions as borderless pills with one filled selection. Pills hang left by their padding where they start a line, so the text inside
- * them shares the edge of the text around them.
- */
-.seg-group {
-  display: inline-flex;
-  flex-shrink: 0;
-  gap: 2px;
-}
-@media (max-width: 650px) {
-  .seg-group {
-    width: max-content;
-    max-width: 100%;
-  }
-}
-.seg-btn {
-  display: inline-flex;
-  align-items: center;
-  height: 28px;
-  padding: 0 var(--pill-pad);
-  border-radius: 5px;
-  color: var(--ink-secondary);
-  font-size: 13px;
-  font-weight: 500;
-  white-space: nowrap;
-}
-.seg-btn:hover {
-  background: var(--fill-neutral-hover);
-  color: var(--ink);
-}
-.seg-btn.active-ai {
-  background: var(--fill-neutral);
-  color: var(--ink);
-}
-.seg-btn.active-user {
-  background: var(--accent);
-  color: var(--accent-ink-on);
-}
-/*
- * The reviewer's own answer carries a check, so it differs from a suggestion by shape as well as color. The check and
- * its gap take 15px out of the pill's own padding, so the pill keeps its width and its neighbors stay put.
- */
-.seg-btn.active-user {
-  --check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 22'%3E%3Cpath d='M3 12.5C5 13.5 7.5 16 9 18.5C11.5 12.5 15.5 7 21 3.5' fill='none' stroke='%23000' stroke-width='4.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
-  padding: 0 calc(var(--pill-pad) - 7.5px);
-}
-.seg-btn.active-user::before {
-  content: '';
-  width: 11px;
-  height: 10px;
-  margin-right: 4px;
-  background: currentColor;
-  mask: var(--check) center / contain no-repeat;
-}
-
 /* Matrix options: a mark and its text. The mark carries the state, so there is no box and the text never changes weight. */
 .matrix-opt {
   display: flex;
@@ -494,35 +438,7 @@
   line-height: 1.5;
 }
 
-/*
- * Notes. The field takes the "Add note" line's own space, so opening one moves nothing: not the row, not the column.
- * Its box hangs 10px left, so its text shares the edge of the text around it.
- */
-.row-note {
-  display: flex;
-  align-items: center;
-  height: 20px;
-  margin-top: 2px;
-  /* A number or code cell would otherwise set it in monospace. */
-  font-family: var(--font-sans);
-}
-.row-note .note-input {
-  display: none;
-  flex: 1;
-  height: 28px;
-  max-width: 420px;
-  margin-left: -10px;
-  padding: 0 9px;
-  font-size: 13px;
-}
-.row-note.open .note-input {
-  display: block;
-}
-.row-note.open .note-add,
-.note-add:disabled,
-.row-note:has(.note-add:disabled):not(.open) {
-  display: none;
-}
+/* Where a note goes in a row. The note itself is in controls.css. */
 .row-aux .row-note {
   margin-top: 0;
 }
@@ -547,20 +463,6 @@
   margin-left: calc(-1 * var(--pill-pad));
   padding: 0 calc(var(--pill-pad) - 1px);
 }
-.note-add {
-  padding: 0;
-  color: var(--ink-secondary);
-  font-size: 13px;
-}
-.note-add::before {
-  content: '+';
-  margin-right: 4px;
-}
-.note-add:is(:hover, :focus-visible) {
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
 /*
  * On a phone a table is wider than the screen and its actions, in the last columns, are the part that gets cut off. So
  * each row stacks instead, in the order a list row has: title, other cells with their column names, details, actions.
