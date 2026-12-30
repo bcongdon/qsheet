@@ -6,6 +6,44 @@ import type { Annotation, AnswerField, CanvasMeta, CanvasResponse } from '../cor
 const code = (value: unknown): string =>
   '`' + (typeof value === 'string' ? value : JSON.stringify(value)) + '`';
 
+/** How a line ends, and whether it only repeats what the agent suggested. */
+interface Provenance {
+  text: string;
+  isDefault: boolean;
+}
+
+/**
+ * Who chose what in a several-answer field that has or had suggestions, else null. A suggestion nobody clicked is
+ * submitted along with the user's picks, so the value alone would pass it off as one of them.
+ */
+function describePicks({
+  value,
+  untouched,
+  confirmed,
+  ai_default: suggestion,
+  carried_from_revision: carriedFrom,
+}: AnswerField): Provenance | null {
+  // Only a several-answer field has `confirmed`. A ranking's value is a list too, but not a list of picks.
+  if (untouched || !Array.isArray(value) || !Array.isArray(confirmed)) return null;
+  const suggested: unknown[] = Array.isArray(suggestion) ? suggestion : [];
+  const clicked = value.filter((item) => confirmed.includes(item));
+  // Not looked up in `suggested`: after a revision these can be from an earlier suggestion.
+  const notClicked = value.filter((item) => !confirmed.includes(item));
+  const missing = suggested.filter((item) => !value.includes(item));
+  if (!suggested.length && !notClicked.length) return null;
+
+  const isAsSuggested = !missing.length && value.length === suggested.length;
+  if (isAsSuggested && !notClicked.length) return { text: ' (confirmed)', isDefault: true };
+  // The agent may have suggested these after the user answered, and then nobody removed them.
+  const missingLabel = carriedFrom === undefined ? 'user removed' : 'suggested, but not in the answer';
+  const parts = [
+    clicked.length && `user clicked: ${code(clicked)}`,
+    missing.length && `${missingLabel}: ${code(missing)}`,
+    notClicked.length && `only suggested, not clicked: ${code(notClicked)}`,
+  ];
+  return { text: ` — ${parts.filter(Boolean).join('; ')}`, isDefault: isAsSuggested && !clicked.length };
+}
+
 function describeSource(field: AnswerField): string {
   if (field.source === 'user_override') return ` (overrode AI default ${code(field.ai_default)})`;
   if (field.source === 'ai_default') return field.untouched ? ' (untouched)' : ' (confirmed)';
@@ -23,9 +61,12 @@ function createSummary(): Summary & { changed: string[]; defaults: string[] } {
     answer(label, field, note) {
       if (!field) return;
       const suffix = note ? ` — Note: ${JSON.stringify(note)}` : '';
-      const isDefault = field.source === 'ai_default' && !note;
-      const section = isDefault ? defaults : changed;
-      section.push(`- ${label}: ${code(field.value)}${describeSource(field)}${suffix}`);
+      const { text, isDefault } = describePicks(field) ?? {
+        text: describeSource(field),
+        isDefault: field.source === 'ai_default',
+      };
+      const section = isDefault && !note ? defaults : changed;
+      section.push(`- ${label}: ${code(field.value)}${text}${suffix}`);
     },
     note(label, text) {
       if (text) changed.push(`  - ${label}: ${JSON.stringify(text)}`);

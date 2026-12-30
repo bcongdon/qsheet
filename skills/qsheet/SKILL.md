@@ -45,14 +45,23 @@ To ask a follow-up on the same page, edit the file and run `qsheet update <id> p
 The Markdown summary has three parts that matter:
 
 - **Overrides & User Input:** what they changed or typed. Start here. `Note on <question>` is what they wrote under a question as a whole. If it asks you something, answer it, and hold off on that decision when the answer could change it, even if your suggestion is still in place.
-- **Unchanged AI Defaults:** `confirmed` means they clicked your suggestion. `untouched` means they submitted without touching it, which is weaker: before doing anything destructive, public or hard to undo on an `untouched` answer, check with them.
+- **Unchanged AI Defaults:** `confirmed` means they clicked your suggestion, or every one of them if there were several. `untouched` means they submitted without touching it, which is weaker: before doing anything destructive, public or hard to undo on an `untouched` answer, check with them.
 - **Inline Annotations and notes:** a `change` is an instruction, a `question` needs an answer, a `nit` is optional and `approve` is a sign-off. A note beats the option it's attached to.
+
+A question with several answers can mix the user's picks with your own suggestions, so its line tells them apart:
+
+```markdown
+- `snacks`: `["figs","nuts"]` — user clicked: `["nuts"]`; only suggested, not clicked: `["figs"]`
+```
+
+Only the clicked values are the user's picks. Treat the others as `untouched`. If your next step needs a single pick and it isn't clear which one they meant, ask.
 
 If they dismissed the page, `status` is `cancelled` and `watch` exits with code 2. Treat that as "not now", not as approval.
 
 ## Writing a good one
 
 - **Suggest an answer** with `default` whenever you have a view, and give the reason in `rationale`. Leave `default` out when you don't know; never invent a preference.
+- **Don't pre-select favorites.** When you're asking which one they like best, or about any matter of taste, leave `default` out and put your recommendation in the text. A pre-selected option is submitted along with theirs. If only one can win, use `mode: single`.
 - **Make each row decidable where it sits.** Say what it is and what's at stake, and link to the source. The user shouldn't have to go and look things up.
 - **Keep it short.** Lead with the decision that matters most. Drop anything you'd do the same way whatever they said.
 - **Name actions as verbs** that say what happens: Merge, Hold, Close.

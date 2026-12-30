@@ -502,6 +502,8 @@ An annotation has `id`, `block_id`, `heading_path` and `comment`, and may have `
 
 `qsheet read <id> --format markdown` prints the same response in fewer words. A suggestion the user added a note to is listed with the changes, and so is a question left unanswered, as `null`. A note on a whole question has a line of its own.
 
+Where a question takes several answers and had suggestions, its line says which values the user clicked, which suggestions they removed, and which are still there only because they were suggested. It is listed with the changes if they clicked or removed anything, even when the result equals the suggestion. `(confirmed)` there means they clicked every suggestion and added nothing. If a revision carried the answer over, a suggestion missing from it is "suggested, but not in the answer", since it may be newer than the answer.
+
 ```markdown
 <!-- qsheet-response: g_abcdefghijklmnop@v1 status=submitted -->
 ## qsheet Response: Friday PR triage (`g_abcdefghijklmnop` v1)
@@ -509,6 +511,7 @@ An annotation has `id`, `block_id`, `heading_path` and `comment`, and may have `
 ### Overrides & User Input
 - `prs` / `pr-418`: `hold` — Note: "Ask for a v4.1 fallback"
 - `rollout`: `other` (overrode AI default `canary`) — Note: "25% for 45 minutes"
+- `reviewers`: `["maya","devon"]` — user clicked: `["devon"]`; only suggested, not clicked: `["maya"]`
 - Note on `rollout`: "Who watches it on Saturday?"
 
 ### Unchanged AI Defaults
